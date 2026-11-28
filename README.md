@@ -37,6 +37,8 @@ calcula al consultar (`en_mora`, vista `prestamo_estado`). Las pruebas están en
 [`postgres/scripts/pruebas-programacion.sql`](postgres/scripts/pruebas-programacion.sql)
 (todo en `BEGIN … ROLLBACK`) y su salida en
 [`docs-S22/salida-pruebas-programacion.txt`](docs-S22/salida-pruebas-programacion.txt).
+La evidencia (pantallazos del procedimiento y de los triggers rechazando y
+cambiando la disponibilidad) está en [`docs-S22/evidencia/`](docs-S22/evidencia/).
 
 ## Qué trae
 
