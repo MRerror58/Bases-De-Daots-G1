@@ -1,0 +1,208 @@
+SET
+=== 3.1 Borrar algo referenciado
+psql:<stdin>:15: ERROR:  update or delete on table "lector" violates foreign key constraint "prestamo_documento_fkey" on table "prestamo"
+DETAIL:  Key (documento)=(1000000005) is still referenced from table "prestamo".
+=== 3.2 Acciones referenciales
+psql:<stdin>:16: ERROR:  update or delete on table "lector" violates foreign key constraint "telefono_lector_documento_fkey" on table "telefono_lector"
+DETAIL:  Key (documento)=(1000000006) is still referenced from table "telefono_lector".
+ALTER TABLE
+BEGIN
+DELETE 1
+ telefonos_sebastian 
+---------------------
+                   0
+(1 row)
+
+ROLLBACK
+ALTER TABLE
+=== 3.3 CHECK de varias columnas e índice único parcial
+psql:<stdin>:43: ERROR:  new row for relation "prestamo" violates check constraint "prestamo_check"
+DETAIL:  Failing row contains (9, 10, 1000000002, 2026-11-28, 2026-11-27, null).
+BEGIN
+INSERT 0 1
+ id | id_ejemplar | documento  
+----+-------------+------------
+  3 |           2 | 1000000004
+ 10 |           2 | 1000000002
+(2 rows)
+
+ROLLBACK
+CREATE INDEX
+psql:<stdin>:58: ERROR:  duplicate key value violates unique constraint "prestamo_ejemplar_abierto"
+DETAIL:  Key (id_ejemplar)=(2) already exists.
+=== 3.4 Lo que un CHECK no puede hacer
+=== 4.1 Funciones en SQL
+psql:<stdin>:65: ERROR:  cannot use subquery in check constraint
+CREATE FUNCTION
+ documento  |  nombres   | abiertos 
+------------+------------+----------
+ 1000000001 | Mariana    |        0
+ 1000000002 | Santiago   |        0
+ 1000000003 | Valentina  |        1
+ 1000000004 | Juan David |        3
+ 1000000005 | Camila     |        1
+ 1000000006 | Sebastián  |        0
+(6 rows)
+
+CREATE FUNCTION
+ en_mora 
+---------
+ Camila
+(1 row)
+
+=== 4.2 Función en PL/pgSQL
+CREATE FUNCTION
+ id | documento  |  estado_prestamo  
+----+------------+-------------------
+  1 | 1000000001 | devuelto
+  2 | 1000000001 | devuelto
+  3 | 1000000004 | al día
+  4 | 1000000004 | al día
+  5 | 1000000004 | al día
+  6 | 1000000005 | en mora (11 días)
+  7 | 1000000003 | al día
+  8 | 1000000002 | devuelto
+(8 rows)
+
+psql:<stdin>:124: ERROR:  No existe el préstamo 99
+CONTEXT:  PL/pgSQL function estado_prestamo(integer) line 12 at RAISE
+=== 5.1 Procedimientos
+CREATE PROCEDURE
+psql:<stdin>:169: ERROR:  El lector 1000000005 tiene préstamos en mora
+CONTEXT:  PL/pgSQL function registrar_prestamo(character varying,character) line 10 at RAISE
+psql:<stdin>:170: ERROR:  El lector 1000000004 ya tiene 3 préstamos abiertos
+CONTEXT:  PL/pgSQL function registrar_prestamo(character varying,character) line 13 at RAISE
+psql:<stdin>:171: ERROR:  No hay ejemplares disponibles del libro 9780000000005
+CONTEXT:  PL/pgSQL function registrar_prestamo(character varying,character) line 27 at RAISE
+psql:<stdin>:172: ERROR:  El lector 1000000099 no existe
+CONTEXT:  PL/pgSQL function registrar_prestamo(character varying,character) line 7 at RAISE
+psql:<stdin>:173: NOTICE:  Préstamo 12 registrado: ejemplar 1, devolver el 2026-12-12
+CALL
+CREATE PROCEDURE
+CALL
+psql:<stdin>:191: ERROR:  El préstamo 7 no existe o ya fue devuelto
+CONTEXT:  PL/pgSQL function registrar_devolucion(integer) line 9 at RAISE
+=== 5.4 Lo que el procedimiento no cubre
+BEGIN
+INSERT 0 1
+ abiertos_juan_david 
+---------------------
+                   4
+(1 row)
+
+ROLLBACK
+     isbn      |        titulo        | guardado | calculado 
+---------------+----------------------+----------+-----------
+ 9780000000004 | Rayuela              |        1 |         2
+ 9780000000001 | Cien años de soledad |        2 |         1
+(2 rows)
+
+=== 6.2 Trigger de validación
+CREATE FUNCTION
+CREATE TRIGGER
+psql:<stdin>:231: ERROR:  El lector 1000000004 ya tiene 3 préstamos abiertos
+CONTEXT:  PL/pgSQL function validar_prestamo() line 7 at RAISE
+BEGIN
+ id | fecha_prestamo | fecha_esperada 
+----+----------------+----------------
+ 15 | 2026-11-28     | 2026-12-12
+(1 row)
+
+INSERT 0 1
+ROLLBACK
+=== 6.3 Trigger de mantenimiento de libro.disponibles
+CREATE FUNCTION
+CREATE TRIGGER
+UPDATE 2
+ isbn | titulo | guardado | calculado 
+------+--------+----------+-----------
+(0 rows)
+
+psql:<stdin>:266: NOTICE:  Préstamo 16 registrado: ejemplar 10, devolver el 2026-12-12
+CALL
+          titulo          | disponibles 
+--------------------------+-------------
+ Don Quijote de la Mancha |           1
+(1 row)
+
+ isbn | titulo | guardado | calculado 
+------+--------+----------+-----------
+(0 rows)
+
+=== 6.4 Trigger de auditoría
+CREATE TABLE
+CREATE FUNCTION
+CREATE TRIGGER
+UPDATE 1
+BEGIN
+DELETE 1
+ operacion | id_prestamo | usuario | esperada_antes | esperada_despues 
+-----------+-------------+---------+----------------+------------------
+ UPDATE    |           3 | curso   | 2026-12-02     | 2026-12-09
+ DELETE    |           4 | curso   | 2026-12-04     | 
+(2 rows)
+
+ROLLBACK
+ operacion | id_prestamo 
+-----------+-------------
+ UPDATE    |           3
+(1 row)
+
+=== 7 Cursores y ciclos: avisos de mora
+CREATE TABLE
+CREATE PROCEDURE
+psql:<stdin>:348: NOTICE:  Aviso para camila.hernandez@correo-ejemplo.edu.co
+CALL
+ id_prestamo |                                           mensaje                                           
+-------------+---------------------------------------------------------------------------------------------
+           6 | Camila: "El Aleph" lleva 11 días de mora. Escribir a camila.hernandez@correo-ejemplo.edu.co
+(1 row)
+
+BEGIN
+INSERT 0 1
+ avisos_con_la_version_de_conjunto 
+-----------------------------------
+                                 2
+(1 row)
+
+ROLLBACK
+=== Estado final
+     isbn      |          titulo          | disponibles 
+---------------+--------------------------+-------------
+ 9780000000001 | Cien años de soledad     |           1
+ 9780000000004 | Rayuela                  |           2
+ 9780000000005 | Pedro Páramo             |           0
+ 9780000000007 | Ficciones                |           1
+ 9780000000008 | El Aleph                 |           0
+ 9780000000009 | Don Quijote de la Mancha |           1
+(6 rows)
+
+ isbn | titulo | guardado | calculado 
+------+--------+----------+-----------
+(0 rows)
+
+                                    Table "programable.prestamo"
+      Column      |         Type          | Collation | Nullable |             Default              
+------------------+-----------------------+-----------+----------+----------------------------------
+ id               | integer               |           | not null | generated by default as identity
+ id_ejemplar      | integer               |           | not null | 
+ documento        | character varying(15) |           | not null | 
+ fecha_prestamo   | date                  |           | not null | CURRENT_DATE
+ fecha_esperada   | date                  |           | not null | 
+ fecha_devolucion | date                  |           |          | 
+Indexes:
+    "prestamo_pkey" PRIMARY KEY, btree (id)
+    "prestamo_ejemplar_abierto" UNIQUE, btree (id_ejemplar) WHERE fecha_devolucion IS NULL
+Check constraints:
+    "prestamo_check" CHECK (fecha_esperada > fecha_prestamo)
+    "prestamo_check1" CHECK (fecha_devolucion IS NULL OR fecha_devolucion >= fecha_prestamo)
+Foreign-key constraints:
+    "prestamo_documento_fkey" FOREIGN KEY (documento) REFERENCES lector(documento) ON DELETE RESTRICT
+    "prestamo_id_ejemplar_fkey" FOREIGN KEY (id_ejemplar) REFERENCES ejemplar(id_ejemplar)
+Referenced by:
+    TABLE "aviso_mora" CONSTRAINT "aviso_mora_id_prestamo_fkey" FOREIGN KEY (id_prestamo) REFERENCES prestamo(id)
+Triggers:
+    prestamo_auditar AFTER DELETE OR UPDATE ON prestamo FOR EACH ROW EXECUTE FUNCTION auditar_prestamo()
+    prestamo_disponibles AFTER INSERT OR DELETE OR UPDATE OF id_ejemplar, fecha_devolucion ON prestamo FOR EACH ROW EXECUTE FUNCTION actualizar_disponibles()
+    prestamo_validar BEFORE INSERT ON prestamo FOR EACH ROW EXECUTE FUNCTION validar_prestamo()
+
