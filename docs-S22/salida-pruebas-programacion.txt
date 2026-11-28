@@ -1,0 +1,125 @@
+SET
+BEGIN
+CREATE FUNCTION
+CREATE FUNCTION
+INSERT 0 1
+INSERT 0 1
+
+== 1. Procedimiento registrar_prestamo y trigger prestamo_un_libro_abierto ==
+ disponibles_antes 
+-------------------
+                 2
+(1 row)
+
+psql:<stdin>:67: NOTICE:  Préstamo 12 registrado: ejemplar 8, vence el 2026-12-12
+                  caso                  | debe | resultado | ok 
+----------------------------------------+------+-----------+----
+ 1.1 Mariana pide Crónica (caso válido) | pasa | PASA      | t
+(1 row)
+
+ disponibles_despues 
+---------------------
+                   1
+(1 row)
+
+psql:<stdin>:83: NOTICE:  Préstamo 15 registrado: ejemplar 9, vence el 2026-12-12
+                               caso                                | debe  |                                resultado                                | ok 
+-------------------------------------------------------------------+-------+-------------------------------------------------------------------------+----
+ 1.2 Mariana pide otra copia de Crónica (trigger un_libro_abierto) | falla | FALLA: El lector 1 ya tiene abierto un préstamo del libro 9780000000003 | t
+ 1.3 Lo mismo con un INSERT directo, saltándose el procedimiento   | falla | FALLA: El lector 1 ya tiene abierto un préstamo del libro 9780000000003 | t
+ 1.4 Santiago pide Crónica (la segunda copia)                      | pasa  | PASA                                                                    | t
+(3 rows)
+
+ disponibles_despues 
+---------------------
+                   0
+(1 row)
+
+                       caso                       | debe  |                          resultado                           | ok 
+--------------------------------------------------+-------+--------------------------------------------------------------+----
+ 1.5 Valentina pide Crónica: no quedan ejemplares | falla | FALLA: No hay ejemplares disponibles del libro 9780000000003 | t
+ 1.6 Lector que no existe                         | falla | FALLA: El lector 1000000099 no existe                        | t
+ 1.7 Libro que no existe                          | falla | FALLA: El libro 9789999999999 no existe                      | t
+(3 rows)
+
+
+== 2. Mora y máximo de 3 préstamos abiertos (procedimiento) ==
+INSERT 0 1
+psql:<stdin>:126: NOTICE:  Préstamo 17 registrado: ejemplar 1, vence el 2026-12-12
+psql:<stdin>:126: NOTICE:  Préstamo 18 registrado: ejemplar 5, vence el 2026-12-12
+psql:<stdin>:126: NOTICE:  Préstamo 19 registrado: ejemplar 13, vence el 2026-12-12
+                caso                | debe  |                         resultado                         | ok 
+------------------------------------+-------+-----------------------------------------------------------+----
+ 2.1 Valentina está en mora         | falla | FALLA: El lector 1000000003 tiene préstamos en mora       | t
+ 2.2 Juan David, préstamo 1 de 3    | pasa  | PASA                                                      | t
+ 2.3 Juan David, préstamo 2 de 3    | pasa  | PASA                                                      | t
+ 2.4 Juan David, préstamo 3 de 3    | pasa  | PASA                                                      | t
+ 2.5 Juan David, un cuarto préstamo | falla | FALLA: El lector 1000000004 ya tiene 3 préstamos abiertos | t
+(5 rows)
+
+
+== 3. Trigger prestamo_validar_personal ==
+                                  caso                                   | debe  |                                    resultado                                     | ok 
+-------------------------------------------------------------------------+-------+----------------------------------------------------------------------------------+----
+ 3.1 Una cuenta de lector registra un préstamo con INSERT directo        | falla | FALLA: El usuario 1 no es un bibliotecario activo: no puede registrar préstamos  | t
+ 3.2 Un bibliotecario inactivo, con INSERT directo                       | falla | FALLA: El usuario 24 no es un bibliotecario activo: no puede registrar préstamos | t
+ 3.3 Un bibliotecario inactivo, con el procedimiento                     | falla | FALLA: El usuario 24 no es un bibliotecario activo                               | t
+ 3.4 Cambiar a mano quién registró un préstamo, por una cuenta de lector | falla | FALLA: El usuario 1 no es un bibliotecario activo: no puede registrar préstamos  | t
+ 3.5 Ampliar el plazo de un préstamo (no toca personal: no se valida)    | pasa  | PASA                                                                             | t
+(5 rows)
+
+
+== 4. Procedimiento registrar_devolucion ==
+ disponibles_antes 
+-------------------
+                 0
+(1 row)
+
+psql:<stdin>:184: NOTICE:  Préstamo 12 devuelto
+                             caso                              | debe  |                                    resultado                                     | ok 
+---------------------------------------------------------------+-------+----------------------------------------------------------------------------------+----
+ 4.1 Devolución recibida por una cuenta de lector              | falla | FALLA: El usuario 1 no es un bibliotecario activo                                | t
+ 4.2 Lo mismo con un UPDATE directo (trigger)                  | falla | FALLA: El usuario 1 no es un bibliotecario activo: no puede recibir devoluciones | t
+ 4.3 Mariana devuelve Crónica a un bibliotecario (caso válido) | pasa  | PASA                                                                             | t
+ 4.4 Devolver otra vez el mismo préstamo                       | falla | FALLA: El préstamo 12 no existe o ya fue devuelto                                | t
+(4 rows)
+
+ disponibles_despues 
+---------------------
+                   1
+(1 row)
+
+
+== 5. Reabrir un préstamo devuelto (trigger prestamo_un_libro_abierto) ==
+psql:<stdin>:211: NOTICE:  Préstamo 15 devuelto
+                                  caso                                   | debe  |                                resultado                                | ok 
+-------------------------------------------------------------------------+-------+-------------------------------------------------------------------------+----
+ 5.1 Santiago devuelve su copia de Crónica                               | pasa  | PASA                                                                    | t
+ 5.2 Mariana se lleva esa copia (INSERT directo de un bibliotecario)     | pasa  | PASA                                                                    | t
+ 5.3 "Deshacer" su devolución anterior: quedaría con dos copias abiertas | falla | FALLA: El lector 1 ya tiene abierto un préstamo del libro 9780000000003 | t
+(3 rows)
+
+ disponibles_al_final 
+----------------------
+                    1
+(1 row)
+
+
+== Estado al final (antes del ROLLBACK) ==
+ documento  |  nombres   |              titulo               | fecha_prestamo | fecha_vencimiento | fecha_devolucion |       registro       |       recibio        
+------------+------------+-----------------------------------+----------------+-------------------+------------------+----------------------+----------------------
+ 1000000001 | Mariana    | Crónica de una muerte anunciada   | 2026-11-28     | 2026-12-19        | 2026-11-28       | bibliotecario.prueba | bibliotecario.prueba
+ 1000000002 | Santiago   | Crónica de una muerte anunciada   | 2026-11-28     | 2026-12-12        | 2026-11-28       | bibliotecario.prueba | bibliotecario.prueba
+ 1000000003 | Valentina  | Rayuela                           | 2026-11-08     | 2026-11-22        |                  | bibliotecario.prueba | 
+ 1000000004 | Juan David | Cien años de soledad              | 2026-11-28     | 2026-12-12        |                  | bibliotecario.prueba | 
+ 1000000004 | Juan David | El amor en los tiempos del cólera | 2026-11-28     | 2026-12-12        |                  | bibliotecario.prueba | 
+ 1000000004 | Juan David | Pedro Páramo                      | 2026-11-28     | 2026-12-12        |                  | bibliotecario.prueba | 
+ 1000000001 | Mariana    | Crónica de una muerte anunciada   | 2026-11-28     | 2026-12-12        |                  | bibliotecario.prueba | 
+(7 rows)
+
+ROLLBACK
+ prestamos_que_quedan 
+----------------------
+                    0
+(1 row)
+

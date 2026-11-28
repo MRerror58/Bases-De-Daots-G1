@@ -16,6 +16,28 @@ se reutiliza, cambiando solo el contenido de tres carpetas. Pensado para que
 enseñar/aprender sea fácil, no para producción (credenciales de ejemplo,
 todo en `localhost`, sin TLS).
 
+## Lógica en la base de datos (Hito 4)
+
+Además de las restricciones del esquema (`01_esquema.sql`), estas reglas viven en
+PostgreSQL. Están en [`postgres/scripts/programacion.sql`](postgres/scripts/programacion.sql),
+copiado en `postgres/init/03_programacion.sql` para que una base nueva arranque con ellas.
+
+| Objeto | Tipo | Tabla y evento | Regla que implementa |
+|---|---|---|---|
+| `registrar_prestamo(documento, isbn, registrado_por)` | Procedimiento | Inserta en `prestamo` | El lector existe, está activo, no está en mora y tiene menos de 3 préstamos abiertos; quien registra es bibliotecario; el libro está activo y tiene un ejemplar libre. Vence a los 14 días |
+| `registrar_devolucion(id_prestamo, devuelto_por)` | Procedimiento | Actualiza `prestamo` | El préstamo está abierto; guarda la fecha y el bibliotecario que lo recibe |
+| `prestamo_validar_personal` | Trigger `BEFORE` | `prestamo`: `INSERT`, `UPDATE OF registrado_por, devuelto_por` | Solo una cuenta activa con rol `bibliotecario` registra préstamos y recibe devoluciones, también en un `INSERT`/`UPDATE` directo |
+| `prestamo_un_libro_abierto` | Trigger `BEFORE` | `prestamo`: `INSERT`, `UPDATE OF id_lector, id_ejemplar, fecha_devolucion` | Un lector no tiene abiertas dos copias del mismo libro |
+| `en_mora`, `prestamos_abiertos`, `es_bibliotecario` | Funciones | — | La definición de cada regla, escrita una vez y usada por los procedimientos y triggers |
+| `prestamo_abierto_key` (Hito 3) | Índice único parcial | `prestamo (id_ejemplar)` abierto | Un ejemplar no está prestado dos veces a la vez |
+| `libro_disponibilidad` (Hito 3) | Vista | `ejemplar` + `prestamo` | Los disponibles se calculan al consultar; por eso no hay trigger de contador |
+
+La mora no se guarda ni la marca un trigger: depende de la fecha de hoy y se
+calcula al consultar (`en_mora`, vista `prestamo_estado`). Las pruebas están en
+[`postgres/scripts/pruebas-programacion.sql`](postgres/scripts/pruebas-programacion.sql)
+(todo en `BEGIN … ROLLBACK`) y su salida en
+[`docs-S22/salida-pruebas-programacion.txt`](docs-S22/salida-pruebas-programacion.txt).
+
 ## Qué trae
 
 | Servicio | Imagen | Para qué | Puerto en tu máquina |

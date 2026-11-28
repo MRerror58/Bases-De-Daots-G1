@@ -1,0 +1,18 @@
+Grupo 1 - Proyecto Biblioteca
+Entrega Hito 4 (S22: procedimientos, funciones y triggers)
+
+Integrantes que participaron en la entrega:
+- Santiago Ruiz Vanegas - 202177804
+- Juan David Vasquez Cañas - 2515123
+- Omar Esteban Agredo Titimbo - 2516317
+
+Repositorio: https://github.com/MRerror58/Bases-De-Daots-S4
+Carpeta de la entrega: https://github.com/MRerror58/Bases-De-Daots-S4/tree/main/entregas/S22
+
+Archivos del Hito 4 en el repositorio:
+- postgres/scripts/programacion.sql
+- postgres/scripts/pruebas-programacion.sql
+- postgres/init/03_programacion.sql
+- README.md, sección "Lógica en la base de datos (Hito 4)"
+- docs-S22/salida-pruebas-programacion.txt y docs-S22/evidencia/ (evidencia)
+- Parte A: postgres/scripts/S22-grupo.sql y docs-S22/S22-respuestas.md
