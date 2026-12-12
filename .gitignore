@@ -17,3 +17,6 @@ node/proyecto/*
 
 # Base local y sesiones de pgAdmin (estado local, no se versiona).
 pgadmin/data/
+
+# Respaldos de pg_dump (S25): el comando se documenta en el README, el archivo no se sube.
+*.dump

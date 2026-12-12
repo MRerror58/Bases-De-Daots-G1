@@ -40,6 +40,117 @@ calcula al consultar (`en_mora`, vista `prestamo_estado`). Las pruebas están en
 La evidencia (pantallazos del procedimiento y de los triggers rechazando y
 cambiando la disponibilidad) está en [`docs-S22/evidencia/`](docs-S22/evidencia/).
 
+## Roles y permisos (Hito 5, primera parte)
+
+Cada perfil de la aplicación se conecta con su propio rol de PostgreSQL;
+ninguno es superusuario ni dueño de nada (el dueño de todo es `curso`). Los
+roles están en [`postgres/scripts/roles.sql`](postgres/scripts/roles.sql), y
+las vistas y funciones que necesitan en
+[`postgres/scripts/vistas-api.sql`](postgres/scripts/vistas-api.sql). Las
+copias en `postgres/init/04_vistas.sql` y `05_roles.sql` hacen que una base
+nueva arranque con ellos.
+
+### Matriz de permisos
+
+Esquema `biblioteca`. Una celda vacía quiere decir que el rol no tiene ningún
+permiso sobre ese objeto, y es a propósito.
+
+| Objeto | `g1_lector` | `g1_bibliotecario` | `g1_administrador` | `g1_auditor` | `g1_autenticador` |
+|---|---|---|---|---|---|
+| `libro`, `ejemplar`, `lector` | | `SELECT`, `INSERT`, `UPDATE` | | | |
+| `autor`, `categoria`, `editorial` | | `SELECT`, `INSERT`, `UPDATE` | | | |
+| `libro_autor` | | `SELECT`, `INSERT`, `DELETE` | | | |
+| `prestamo` | | `SELECT` | | | |
+| `usuario` | | `SELECT (id_usuario, nombre_usuario, rol, activo)` | `SELECT` (todo menos el hash), `INSERT (nombre_usuario, contrasena_hash, rol)`, `UPDATE (contrasena_hash, activo)` | | |
+| vista `catalogo` | `SELECT` | `SELECT` | | | |
+| vistas `libro_disponibilidad`, `libro_detalle`, `prestamo_estado` | | `SELECT` | | | |
+| vistas `top_libros`, `lectores_que_mas_leen`, `morosos`, `avisos_mora` | | | | `SELECT` | |
+| `registrar_prestamo`, `registrar_devolucion` (`SECURITY DEFINER`) | | `EXECUTE` | | | |
+| `en_mora`, `prestamos_abiertos` | | `EXECUTE` | | | |
+| `mis_prestamos(id_usuario)` (`SECURITY DEFINER`) | `EXECUTE` | | | | |
+| `cuenta_para_login(nombre_usuario)` (`SECURITY DEFINER`) | | | | | `EXECUTE` |
+
+`PUBLIC` no tiene `EXECUTE` sobre ninguna rutina del esquema. Las tablas de la
+carga de S14 (`stg_*`, `rechazo_carga`) no son de la aplicación y solo las
+usa `curso`.
+
+Decisiones:
+
+- **Préstamos solo con `CALL`.** El bibliotecario no tiene `INSERT` ni
+  `UPDATE` sobre `prestamo`: presta y recibe con los procedimientos del
+  Hito 4, que son `SECURITY DEFINER` con `search_path` fijo. Así no hay forma
+  de saltarse las reglas (mora, máximo 3). Los triggers del Hito 4 siguen
+  activos debajo del procedimiento: la batería dispara
+  `prestamo_un_libro_abierto` desde un `CALL` del bibliotecario.
+- **Catálogo, lectores y ejemplares sin `DELETE`.** La baja es `activo = false`
+  para que no se pierda el historial. La única excepción es `libro_autor`,
+  donde borrar una fila corrige un autor mal asignado sin perder nada.
+- **Los reportes son vistas.** Los cuatro reportes del Hito 2 pasaron a ser
+  vistas: el auditor las lee con los permisos del dueño y no tiene acceso a
+  ninguna tabla.
+- **Historial del lector.** Todos los lectores usan el mismo rol. Ven su
+  historial con `mis_prestamos(id_usuario)`, y la API pasa el `id_usuario`
+  de la sesión, nunca uno que venga en la URL.
+- **Hashes.** Ningún rol puede leer `usuario.contrasena_hash`. El login lo lee
+  con `cuenta_para_login`, que solo puede ejecutar `g1_autenticador`, y que
+  devuelve únicamente cuentas activas.
+- **Cuentas.** El administrador puede crear cuentas de cualquier perfil,
+  cambiar contraseñas y activar o desactivar cuentas, pero no puede cambiar el
+  rol de una cuenta existente ni borrarla. La fila de `lector` la crea el
+  bibliotecario, que ve las cuentas sin el hash para asociarlas.
+
+### Contraseñas de desarrollo
+
+Son solo para el entorno del curso. En S26 la API las lee de variables de
+entorno, con estos valores por defecto, y nunca se conecta como `curso`.
+
+| Rol | Contraseña |
+|---|---|
+| `g1_lector` | `lector_dev` |
+| `g1_bibliotecario` | `bibliotecario_dev` |
+| `g1_administrador` | `administrador_dev` |
+| `g1_auditor` | `auditor_dev` |
+| `g1_autenticador` | `autenticador_dev` |
+
+### Correr y probar
+
+```bash
+# Una base con el esquema anterior a S20 se migra primero con normalizacion.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/programacion.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/vistas-api.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/roles.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/pruebas-permisos.sql
+```
+
+`roles.sql` se puede correr varias veces y en cualquier base del servidor. Si
+el rol ya existe, no se borra: le quita los permisos que tenga en esa base y
+se los vuelve a dar. Si se vuelve a correr `programacion.sql` o
+`vistas-api.sql`, hay que correr también `roles.sql`, porque
+`CREATE OR REPLACE` le quita el `SECURITY DEFINER` a los procedimientos.
+
+La batería de pruebas
+([`postgres/scripts/pruebas-permisos.sql`](postgres/scripts/pruebas-permisos.sql))
+corre en `BEGIN … ROLLBACK`. Tiene dos o más casos que deben pasar y dos o
+más que deben fallar para cada rol, y su salida está en
+[`docs-S25/salida-pruebas-permisos.txt`](docs-S25/salida-pruebas-permisos.txt).
+
+### Respaldo
+
+```bash
+# Respaldo del esquema en formato propio (los *.dump no se suben: .gitignore)
+docker compose exec -T postgres pg_dump -U curso -d curso -n biblioteca -Fc > biblioteca.dump
+
+# Comprobarlo restaurándolo en otra base
+docker compose exec -T postgres psql -U curso -d curso -c "CREATE DATABASE copia;"
+docker compose exec -T postgres pg_restore -U curso -d copia < biblioteca.dump
+docker compose exec -T postgres psql -U curso -d copia -c "SELECT count(*) FROM biblioteca.libro;"
+docker compose exec -T postgres psql -U curso -d curso -c "DROP DATABASE copia;"
+```
+
+El respaldo trae los `GRANT`, pero no los roles, porque son del servidor. En
+otro servidor hay que correr antes `roles.sql`, o usar
+`pg_dumpall --roles-only`.
+
 ## Qué trae
 
 | Servicio | Imagen | Para qué | Puerto en tu máquina |

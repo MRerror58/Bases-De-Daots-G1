@@ -1,0 +1,155 @@
+SET
+BEGIN
+INSERT 0 1
+INSERT 0 2
+
+############################## BIBLIOTECARIO ##############################
+SET
+[debe pasar] crear un libro y un ejemplar
+INSERT 0 1
+INSERT 0 1
+[debe pasar] dar de baja el libro (inactivar)
+UPDATE 1
+[debe fallar: permiso] borrar el libro
+ERROR:  permission denied for table libro
+[debe pasar] préstamo por procedimiento a Valentina (NOTICE con el número)
+CALL
+[debe fallar: TRIGGER prestamo_un_libro_abierto] otra copia del mismo libro a Valentina
+NOTICE:  Préstamo 73 registrado: ejemplar 1, vence el 2026-12-26
+ERROR:  El lector 3 ya tiene abierto un préstamo del libro 9780000000001
+CONTEXT:  PL/pgSQL function validar_un_libro_abierto() line 18 at RAISE
+SQL statement "INSERT INTO prestamo (id_lector, id_ejemplar, registrado_por,
+                          fecha_prestamo, fecha_vencimiento)
+    VALUES (v_lector, v_ejemplar, p_registrado_por,
+            CURRENT_DATE, CURRENT_DATE + plazo_prestamo())
+    RETURNING id_prestamo"
+PL/pgSQL function registrar_prestamo(character varying,character varying,integer) line 51 at SQL statement
+[debe fallar: regla del procedimiento] Camila está en mora
+ERROR:  El lector 1000000005 tiene préstamos en mora
+CONTEXT:  PL/pgSQL function registrar_prestamo(character varying,character varying,integer) line 18 at RAISE
+[debe fallar: permiso] insertar un préstamo directo, saltándose el procedimiento
+ERROR:  permission denied for table prestamo
+[debe fallar: permiso] cerrar un préstamo con UPDATE directo
+ERROR:  permission denied for table prestamo
+[debe pasar] devolución por procedimiento del préstamo de Valentina
+NOTICE:  Préstamo 73 devuelto
+CALL
+[debe fallar: permiso] leer los hashes de las cuentas
+ERROR:  permission denied for table usuario
+[debe fallar: permiso] leer un reporte del auditor
+ERROR:  permission denied for view morosos
+RESET
+
+################################# LECTOR #################################
+SET
+[debe pasar] buscar en el catálogo (32 libros activos)
+ libros 
+--------
+     32
+
+[debe pasar] su historial (Valentina: el préstamo devuelto de arriba)
+        titulo        |  estado  
+----------------------+----------
+ Cien años de soledad | devuelto
+
+[debe fallar: permiso] leer la tabla de préstamos de todos
+ERROR:  permission denied for table prestamo
+[debe fallar: permiso] leer los datos de los lectores
+ERROR:  permission denied for table lector
+[debe fallar: permiso] prestarse un libro a sí mismo
+ERROR:  permission denied for procedure registrar_prestamo
+[debe fallar: permiso] pedir el hash de una cuenta
+ERROR:  permission denied for function cuenta_para_login
+RESET
+
+############################## ADMINISTRADOR ##############################
+SET
+[debe pasar] listar cuentas sin el hash
+ id_usuario |    nombre_usuario    |      rol      | activo 
+------------+----------------------+---------------+--------
+         56 | bibliotecario.prueba | bibliotecario | t
+
+[debe pasar] crear una cuenta de auditor y desactivarla
+INSERT 0 1
+UPDATE 1
+[debe fallar: permiso (columna)] SELECT * pide también el hash
+ERROR:  permission denied for table usuario
+[debe fallar: permiso (columna)] cambiarle el rol a una cuenta
+ERROR:  permission denied for table usuario
+[debe fallar: permiso] borrar una cuenta
+ERROR:  permission denied for table usuario
+[debe fallar: permiso] tocar el catálogo
+ERROR:  permission denied for table libro
+RESET
+
+################################# AUDITOR ################################
+SET
+[debe pasar] los cuatro reportes
+     isbn      |        titulo        |        autores         | prestamos 
+---------------+----------------------+------------------------+-----------
+ 9780000000001 | Cien años de soledad | Gabriel García Márquez |         1
+ 9780000000005 | Pedro Páramo         | Juan Rulfo             |         1
+ 9780000000004 | Rayuela              | Julio Cortázar         |         1
+
+ documento  |  nombres  |  apellidos  | devueltos 
+------------+-----------+-------------+-----------
+ 1000000001 | Mariana   | Gómez Rojas |         1
+ 1000000003 | Valentina | López Díaz  |         1
+
+ documento  | nombres |    apellidos     
+------------+---------+------------------
+ 1000000005 | Camila  | Hernández Torres
+
+         lector          |    titulo    | dias_mora 
+-------------------------+--------------+-----------
+ Camila Hernández Torres | Pedro Páramo |         5
+
+[debe fallar: permiso] leer las tablas de abajo
+ERROR:  permission denied for table prestamo
+ERROR:  permission denied for table lector
+[debe fallar: permiso] modificar algo
+ERROR:  permission denied for table lector
+RESET
+
+############################### AUTENTICADOR ##############################
+SET
+[debe pasar] login de una cuenta activa: devuelve hash y rol
+ id_usuario |      rol      | hash_inicio 
+------------+---------------+-------------
+         56 | bibliotecario | $2b$10$
+
+[debe pasar, 0 filas] una cuenta desactivada no inicia sesión
+ id_usuario | contrasena_hash | rol | id_lector 
+------------+-----------------+-----+-----------
+
+[debe fallar: permiso] leer la tabla de cuentas
+ERROR:  permission denied for table usuario
+[debe fallar: permiso] leer el catálogo
+ERROR:  permission denied for view catalogo
+RESET
+
+########################## RESUMEN DE LA MATRIZ ##########################
+Nadie puede leer los hashes (todo f):
+       rol        | lee_hash 
+------------------+----------
+ g1_lector        | f
+ g1_bibliotecario | f
+ g1_administrador | f
+ g1_auditor       | f
+ g1_autenticador  | f
+
+Quién puede escribir en prestamo sin procedimiento (todo f):
+       rol        | escribe 
+------------------+---------
+ g1_lector        | f
+ g1_bibliotecario | f
+ g1_administrador | f
+ g1_auditor       | f
+ g1_autenticador  | f
+
+Tablas que puede leer el auditor (ninguna):
+ tablas 
+--------
+      0
+
+ROLLBACK
