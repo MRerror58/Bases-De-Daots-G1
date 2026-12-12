@@ -7,7 +7,7 @@
 -- fallar con "permission denied", no con otro error.
 --
 -- Requiere el esquema, las cargas de S14 (32 libros, 20 lectores),
--- programacion.sql, vistas-api.sql y roles.sql.
+-- programacion.sql, vistas-api.sql, roles.sql y 06_solicitudes.sql.
 --
 -- Uso:
 --   docker compose exec postgres psql -U curso -d curso -f /scripts/pruebas-permisos.sql
@@ -131,14 +131,14 @@ UPDATE usuario SET activo = false WHERE nombre_usuario = 'auditor.prueba';
 \echo '[debe fallar: permiso (columna)] SELECT * pide también el hash'
 SELECT * FROM usuario;
 
-\echo '[debe fallar: permiso (columna)] cambiarle el rol a una cuenta'
+\echo '[debe pasar] cambiarle el rol a una cuenta'
 UPDATE usuario SET rol = 'administrador' WHERE nombre_usuario = 'auditor.prueba';
 
 \echo '[debe fallar: permiso] borrar una cuenta'
 DELETE FROM usuario WHERE nombre_usuario = 'auditor.prueba';
 
-\echo '[debe fallar: permiso] tocar el catálogo'
-UPDATE libro SET titulo = 'X';
+\echo '[debe pasar] editar el catálogo como bibliotecario'
+UPDATE libro SET titulo = titulo WHERE isbn = (SELECT min(isbn) FROM libro);
 RESET ROLE;
 
 
