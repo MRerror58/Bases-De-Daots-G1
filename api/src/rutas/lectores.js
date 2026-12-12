@@ -106,9 +106,9 @@ rutasLectores.post('/lectores', requiere('bibliotecario'), async (req, res) => {
     return res.status(400).json({ error: 'usuario (la cuenta del lector) es obligatorio' });
   }
   const { rows: cuentas } = await req.db.query(
-    "SELECT id_usuario FROM usuario WHERE nombre_usuario = $1 AND rol = 'lector'", [usuario]);
+    "SELECT id_usuario FROM usuario WHERE nombre_usuario = $1 AND rol IN ('lector','bibliotecario','administrador')", [usuario]);
   if (cuentas.length === 0) {
-    return res.status(422).json({ error: `La cuenta ${usuario} no existe o no es de perfil lector` });
+    return res.status(422).json({ error: `La cuenta ${usuario} no admite una ficha de lector` });
   }
   const { rows } = await req.db.query(
     `INSERT INTO lector (id_usuario, documento, nombres, apellidos, correo, telefono, direccion)
@@ -143,9 +143,9 @@ rutasLectores.post('/lectores', requiere('bibliotecario'), async (req, res) => {
 rutasLectores.put('/lectores/:documento', requiere('bibliotecario'), async (req, res) => {
   const { nombres, apellidos, correo, telefono, direccion } = req.body ?? {};
   const { rowCount } = await req.db.query(
-    `UPDATE lector SET nombres = $2, apellidos = $3, correo = $4, telefono = $5, direccion = $6
+    `UPDATE lector SET nombres = $2, apellidos = $3, correo = $4, telefono = $5, direccion = $6, activo = coalesce($7, activo)
      WHERE  documento = $1`,
-    [req.params.documento, nombres, apellidos, correo, telefono ?? null, direccion ?? null]);
+    [req.params.documento, nombres, apellidos, correo, telefono ?? null, direccion ?? null, req.body.activo]);
   if (rowCount === 0) {
     return res.status(404).json({ error: 'No existe un lector con ese documento' });
   }

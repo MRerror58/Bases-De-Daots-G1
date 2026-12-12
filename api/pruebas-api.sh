@@ -102,7 +102,7 @@ peticion 'Devolución con id inválido'                 400 POST /prestamos/abc/
 peticion 'La lectora no puede recibir devoluciones'   403 POST /prestamos/9/devolucion "$VALENTINA"
 peticion 'Historial de Valentina (sesión)'            200 GET /mis-prestamos "$VALENTINA"
 peticion 'Historial de Camila (sesión)'               200 GET /mis-prestamos "$CAMILA"
-peticion 'La bibliotecaria no tiene "mis préstamos"'  403 GET /mis-prestamos "$MARTA"
+peticion 'Historial propio de la bibliotecaria'         200 GET /mis-prestamos "$MARTA"
 
 echo '================================ Cuentas'
 peticion 'Listar bibliotecarios'                      200 GET '/cuentas?rol=bibliotecario' "$JORGE"

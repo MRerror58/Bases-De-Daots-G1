@@ -1,8 +1,7 @@
 import { tabla, ficha } from '../layout/tabla.js';
 import { historial } from '../reportes/prestamos.js';
 
-export const mostrarLibros = tabla({
-    id: 'catalogo',
+const libros = {
     titulo: 'Catálogo de libros',
     columnas: ['Título', 'Autores', 'Categoría', 'Año', 'Disponibles', 'Detalle'],
     buscar: 'Buscar por título, autor, categoría o ISBN',
@@ -20,6 +19,10 @@ export const mostrarLibros = tabla({
             Editorial: libro.editorial, Publicación: libro.anio_publicacion,
             Ejemplares: libro.ejemplares, Disponibles: libro.disponibles,
             Prestados: libro.ejemplares - libro.disponibles,
-        }) + historial(libro.prestamos, true),
+        }) + historial(libro.prestamos, libro.prestamos[0]?.lector != null),
     }),
-});
+};
+
+export function tablaLibros(id, acciones, crear) {
+    return tabla({ ...libros, id, acciones, crear });
+}

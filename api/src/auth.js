@@ -127,11 +127,18 @@ export function requiere(...perfiles) {
     if (!sesion) {
       return res.status(401).json({ error: 'Debe iniciar sesión' });
     }
-    if (!perfiles.includes(sesion.perfil)) {
+    const administra = sesion.perfil === 'administrador' && perfiles.includes('bibliotecario');
+    if (!administra && !perfiles.includes(sesion.perfil)) {
       return res.status(403).json({ error: `El perfil ${sesion.perfil} no puede hacer esta operación` });
     }
     req.sesion = sesion;
     req.db = pools[sesion.perfil];
     next();
   };
+}
+
+export function invalidarSesiones(id) {
+  for (const [token, sesion] of sesiones) {
+    if (sesion.id_usuario === id) sesiones.delete(token);
+  }
 }

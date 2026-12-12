@@ -4,6 +4,7 @@
 // g1_bibliotecario no tiene esos permisos sobre prestamo. Se llaman los
 // procedimientos del Hito 4, que validan las reglas y son la única puerta a
 // la tabla. Un RAISE EXCEPTION llega como 422 con su mensaje (errores.js).
+import { enTransaccion } from '../db.js';
 import { Router } from 'express';
 import { requiere } from '../auth.js';
 
@@ -126,17 +127,23 @@ rutasPrestamos.post('/prestamos', requiere('bibliotecario'), async (req, res) =>
   if (typeof documento !== 'string' || typeof isbn !== 'string') {
     return res.status(400).json({ error: 'Se requieren documento e isbn' });
   }
-  // Quien registra es el bibliotecario de la sesión, no un dato del cliente
-  await req.db.query('CALL registrar_prestamo($1, $2, $3)',
-    [documento, isbn, req.sesion.id_usuario]);
-  // El procedimiento no devuelve el id. El préstamo recién creado es el único
-  // abierto de ese lector para ese libro (lo garantiza el trigger
-  // prestamo_un_libro_abierto).
-  const { rows } = await req.db.query(
-    `${consulta}
-     WHERE l.documento = $1 AND b.isbn = $2 AND p.fecha_devolucion IS NULL`,
-    [documento, isbn]);
-  res.status(201).location(`/prestamos/${rows[0].id_prestamo}`).json(rows[0]);
+  const prestamo = await enTransaccion(req.db, async cliente => {
+    const { rows: [lector] } = await cliente.query(
+      'SELECT id_usuario FROM lector WHERE documento = $1 FOR UPDATE', [documento]);
+    await cliente.query('SELECT isbn FROM libro WHERE isbn = $1 FOR UPDATE', [isbn]);
+    const solicitud = req.body.id_solicitud;
+    const eliminadas = await cliente.query(
+      `DELETE FROM solicitud WHERE id_usuario = $1 AND isbn = $2
+       AND ($3::integer IS NULL OR id_solicitud = $3)`, [lector?.id_usuario, isbn, solicitud]);
+    if (solicitud != null && !eliminadas.rowCount) return null;
+    await cliente.query('CALL registrar_prestamo($1, $2, $3)', [documento, isbn, req.sesion.id_usuario]);
+    const { rows } = await cliente.query(
+      `${consulta} WHERE l.documento = $1 AND b.isbn = $2 AND p.fecha_devolucion IS NULL`,
+      [documento, isbn]);
+    return rows[0];
+  });
+  if (!prestamo) return res.status(409).json({ error: 'La solicitud ya no está pendiente' });
+  res.status(201).location(`/prestamos/${prestamo.id_prestamo}`).json(prestamo);
 });
 
 /**
@@ -187,7 +194,7 @@ rutasPrestamos.post('/prestamos/:id/devolucion', requiere('bibliotecario'), asyn
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  */
-rutasPrestamos.get('/mis-prestamos', requiere('lector'), async (req, res) => {
+rutasPrestamos.get('/mis-prestamos', requiere('lector', 'bibliotecario'), async (req, res) => {
   const { rows } = await req.db.query('SELECT * FROM mis_prestamos($1)', [req.sesion.id_usuario]);
   res.json(rows);
 });

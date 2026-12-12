@@ -2,17 +2,6 @@ section[id] {
     scroll-margin-top: 5rem;
 }
 
-.landing-mobile-drawer {
-    position: absolute;
-    width: 100%;
-}
-
-@media (min-width: 961px) {
-    .landing-mobile-drawer {
-        display: none;
-    }
-}
-
 #acceso .modal-body {
     display: grid;
     gap: 1rem;
@@ -72,5 +61,38 @@ section[id] {
 
     .kumo-logo-text {
         font-size: 1rem;
+    }
+}
+
+#consultas .data-table button {
+    margin: .15rem;
+}
+
+#consultas .data-table td:last-child {
+    min-width: 8rem;
+}
+
+#contenido-detalle [role="alert"] {
+    margin-top: 1rem;
+    color: var(--danger);
+}
+
+#contenido-detalle fieldset {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-md);
+    min-width: 0;
+}
+
+#historial, #reportes > div + div {
+    margin-top: 2rem;
+}
+
+#reportes h2::first-letter {
+    text-transform: uppercase;
+}
+
+@media (max-width: 480px) {
+    #contexto {
+        display: none;
     }
 }

@@ -10,6 +10,7 @@ import { rutasAuth } from './auth.js';
 import { rutasLibros } from './rutas/libros.js';
 import { rutasLectores } from './rutas/lectores.js';
 import { rutasPrestamos } from './rutas/prestamos.js';
+import { rutasSolicitudes } from './rutas/solicitudes.js';
 import { rutasReportes } from './rutas/reportes.js';
 import { rutasCuentas } from './rutas/cuentas.js';
 import { especificacion } from './openapi.js';
@@ -29,6 +30,7 @@ app.use(rutasAuth);
 app.use(rutasLibros);
 app.use(rutasLectores);
 app.use(rutasPrestamos);
+app.use(rutasSolicitudes);
 app.use(rutasReportes);
 app.use(rutasCuentas);
 

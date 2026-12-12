@@ -5,8 +5,9 @@
 // puede escribir contrasena_hash pero no leerla: ninguna consulta de este
 // archivo la pide.
 import { Router } from 'express';
+import { enTransaccion } from '../db.js';
 import bcrypt from 'bcryptjs';
-import { requiere } from '../auth.js';
+import { requiere, invalidarSesiones } from '../auth.js';
 
 export const rutasCuentas = Router();
 
@@ -87,11 +88,20 @@ rutasCuentas.post('/cuentas', requiere('administrador'), async (req, res) => {
     return res.status(400).json({ error: `rol debe ser uno de: ${perfiles.join(', ')}` });
   }
   const hash = await bcrypt.hash(contrasena, 10);   // el salt va dentro del hash
-  const { rows } = await req.db.query(
-    `INSERT INTO usuario (nombre_usuario, contrasena_hash, rol) VALUES ($1, $2, $3)
-     RETURNING ${columnas}`,
-    [usuario.trim(), hash, rol]);
-  res.status(201).location(`/cuentas/${rows[0].id_usuario}`).json(rows[0]);
+  const cuenta = await enTransaccion(req.db, async cliente => {
+    const { rows: [nueva] } = await cliente.query(
+      `INSERT INTO usuario (nombre_usuario, contrasena_hash, rol) VALUES ($1, $2, $3)
+       RETURNING ${columnas}`, [usuario.trim(), hash, rol]);
+    if (rol === 'lector' && req.body.lector) {
+      const { documento, nombres, apellidos, correo, telefono, direccion } = req.body.lector;
+      await cliente.query(
+        `INSERT INTO lector (id_usuario, documento, nombres, apellidos, correo, telefono, direccion)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [nueva.id_usuario, documento, nombres, apellidos, correo, telefono || null, direccion || null]);
+    }
+    return nueva;
+  });
+  res.status(201).location(`/cuentas/${cuenta.id_usuario}`).json(cuenta);
 });
 
 /**
@@ -125,9 +135,22 @@ rutasCuentas.post('/cuentas', requiere('administrador'), async (req, res) => {
  *       404: { $ref: '#/components/responses/NoEncontrado' }
  */
 rutasCuentas.patch('/cuentas/:id', requiere('administrador'), async (req, res) => {
-  const { activo, contrasena } = req.body ?? {};
+  const { activo, contrasena, usuario, rol } = req.body ?? {};
+  if (Number(req.params.id) === req.sesion.id_usuario && (activo === false || (rol && rol !== 'administrador'))) {
+    return res.status(422).json({ error: 'Conserva tu propio acceso de administrador' });
+  }
   const cambios = [];
   const valores = [req.params.id];
+  if (rol !== undefined) {
+    if (!perfiles.includes(rol)) return res.status(400).json({ error: 'Perfil inválido' });
+    valores.push(rol);
+    cambios.push(`rol = $${valores.length}`);
+  }
+  if (usuario !== undefined) {
+    if (typeof usuario !== 'string' || !usuario.trim()) return res.status(400).json({ error: 'Indica el usuario' });
+    valores.push(usuario.trim());
+    cambios.push(`nombre_usuario = $${valores.length}`);
+  }
   if (activo !== undefined) {
     if (typeof activo !== 'boolean') {
       return res.status(400).json({ error: 'activo debe ser true o false' });
@@ -143,7 +166,7 @@ rutasCuentas.patch('/cuentas/:id', requiere('administrador'), async (req, res) =
     cambios.push(`contrasena_hash = $${valores.length}`);
   }
   if (cambios.length === 0) {
-    return res.status(400).json({ error: 'Se espera activo y/o contrasena' });
+    return res.status(400).json({ error: 'Indica un cambio de cuenta' });
   }
   // Los nombres de columna de "cambios" son fijos (de este archivo); los
   // valores van como parámetros.
@@ -153,5 +176,6 @@ rutasCuentas.patch('/cuentas/:id', requiere('administrador'), async (req, res) =
   if (rows.length === 0) {
     return res.status(404).json({ error: 'No existe una cuenta con ese id' });
   }
+  invalidarSesiones(rows[0].id_usuario);
   res.json(rows[0]);
 });

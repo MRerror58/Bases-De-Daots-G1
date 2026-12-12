@@ -9,7 +9,8 @@ function restricciones(lector) {
     return motivos;
 }
 
-export const mostrarLectores = tabla({
+export const mostrarLectores = (acciones, crear) => tabla({
+    acciones, crear,
     id: 'lectores',
     titulo: 'Lectores',
     columnas: ['Lector', 'Documento', 'Registro', 'Préstamos abiertos', 'Estado', 'Detalle'],

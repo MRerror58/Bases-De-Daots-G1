@@ -4,7 +4,7 @@ function normalizar(valor) {
     return valor.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-export function tabla({ id, titulo, columnas, buscar, opciones, coincide, texto, fila, detalle }) {
+export function tabla({ id, titulo, columnas, buscar, opciones, coincide, texto, fila, detalle, acciones = () => [], crear }) {
     const seccion = document.getElementById(id);
     seccion.setAttribute('aria-labelledby', 'titulo-' + id);
     seccion.innerHTML = `
@@ -38,6 +38,13 @@ export function tabla({ id, titulo, columnas, buscar, opciones, coincide, texto,
             <button class="page-btn">Siguiente</button>
         </div>`;
 
+    if (crear) {
+        const boton = document.createElement('button');
+        boton.className = 'btn btn-primary';
+        boton.textContent = crear[0];
+        boton.onclick = crear[1];
+        seccion.querySelector('.section-head-split').append(boton);
+    }
     const campo = seccion.querySelector('input');
     const filtro = seccion.querySelector('select');
     const cuerpo = seccion.querySelector('tbody');
@@ -46,6 +53,14 @@ export function tabla({ id, titulo, columnas, buscar, opciones, coincide, texto,
     let registros = [];
     let pagina = 1;
     let visibles = [];
+
+    function botones(item, indice) {
+        const lista = acciones(item);
+        if (detalle) lista.push(['Ver ficha']);
+        return lista.map(([etiqueta], posicion) =>
+            `<button class="btn btn-sm ${posicion ? 'btn-secondary' : 'btn-primary'}" data-fila="${indice}" data-accion="${posicion}">${etiqueta}</button>`
+        ).join(' ');
+    }
 
     function mostrar() {
         const consulta = normalizar(campo.value.trim());
@@ -58,7 +73,7 @@ export function tabla({ id, titulo, columnas, buscar, opciones, coincide, texto,
         visibles = resultados.slice(inicio, inicio + porPagina);
         seccion.querySelector('[role="status"]').textContent = total === 1 ? '1 registro' : `${total} registros`;
         cuerpo.innerHTML = visibles.map((item, indice) =>
-            `<tr>${fila(item)}<td><button class="btn btn-secondary btn-sm" data-fila="${indice}">Ver ficha</button></td></tr>`
+            `<tr>${fila(item)}<td>${botones(item, indice)}</td></tr>`
         ).join('') || `<tr><td class="table-empty" colspan="${columnas.length}">${registros.length
             ? 'No hay coincidencias. Prueba otra búsqueda o filtro.' : 'Todavía no hay registros.'}</td></tr>`;
         paginas.hidden = cantidad <= 1;
@@ -86,7 +101,10 @@ export function tabla({ id, titulo, columnas, buscar, opciones, coincide, texto,
     cuerpo.addEventListener('click', evento => {
         const boton = evento.target.closest('[data-fila]');
         if (!boton) return;
-        const { nombre, contenido } = detalle(visibles[boton.dataset.fila]);
+        const item = visibles[boton.dataset.fila];
+        const accion = acciones(item)[boton.dataset.accion];
+        if (accion) return accion[1]();
+        const { nombre, contenido } = detalle(item);
         document.getElementById('titulo-detalle').textContent = nombre;
         document.getElementById('contenido-detalle').innerHTML = contenido;
         document.querySelector('#detalle .modal').scrollTop = 0;

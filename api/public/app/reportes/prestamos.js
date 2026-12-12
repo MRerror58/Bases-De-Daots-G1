@@ -25,7 +25,8 @@ export function historial(prestamos, porLibro) {
         </div>`;
 }
 
-export const mostrarPrestamos = tabla({
+export const mostrarPrestamos = (acciones, crear) => tabla({
+    acciones, crear,
     id: 'prestamos',
     titulo: 'Préstamos',
     columnas: ['Libro', 'Lector', 'Ejemplar', 'Préstamo', 'Vencimiento', 'Estado', 'Detalle'],
