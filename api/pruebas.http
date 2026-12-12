@@ -1,0 +1,236 @@
+# Colección de pruebas de la API del proyecto (Hito 5, Grupo 1)
+#
+# Se abre en VS Code con la extensión "REST Client": aparece "Send Request"
+# encima de cada petición. Correr primero los cinco logins; las demás usan
+# sus tokens. La misma batería, automática y con todos los casos, está en
+# pruebas-api.sh (bash api/pruebas-api.sh).
+#
+# Antes de empezar, base lista:
+#   docker compose exec postgres psql -U curso -d curso -f /scripts/datos-api.sql
+
+@api = http://localhost:3000
+
+### Login de la bibliotecaria
+# @name bibliotecario
+POST {{api}}/login
+Content-Type: application/json
+
+{"usuario": "marta", "contrasena": "biblioteca2026"}
+
+### Login del administrador
+# @name administrador
+POST {{api}}/login
+Content-Type: application/json
+
+{"usuario": "jorge", "contrasena": "biblioteca2026"}
+
+### Login de la auditora
+# @name auditor
+POST {{api}}/login
+Content-Type: application/json
+
+{"usuario": "lucia", "contrasena": "biblioteca2026"}
+
+### Login de una lectora (Valentina: usuario y contraseña = documento)
+# @name lector
+POST {{api}}/login
+Content-Type: application/json
+
+{"usuario": "1000000003", "contrasena": "1000000003"}
+
+### Login con contraseña equivocada → 401
+POST {{api}}/login
+Content-Type: application/json
+
+{"usuario": "marta", "contrasena": "otra"}
+
+# ------------------------------------------------------------------ Libros
+
+### Catálogo sin sesión → 401
+GET {{api}}/libros
+
+### Catálogo como lectora, buscando "borges" → 200
+GET {{api}}/libros?q=borges
+Authorization: Bearer {{lector.response.body.token}}
+
+### Catálogo como auditora → 403
+GET {{api}}/libros
+Authorization: Bearer {{auditor.response.body.token}}
+
+### Un libro que no existe → 404
+GET {{api}}/libros/9780000000099
+Authorization: Bearer {{lector.response.body.token}}
+
+### La lectora intenta crear un libro → 403
+POST {{api}}/libros
+Authorization: Bearer {{lector.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "9789580000001", "titulo": "La vorágine", "autores": ["Autora de Prueba"], "categoria": "Novela", "anio_publicacion": 1924}
+
+### La bibliotecaria crea un libro con 2 ejemplares → 201 (la segunda vez: 409)
+POST {{api}}/libros
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "9789580000001", "titulo": "La vorágine", "autores": ["Autora de Prueba", "Gabriel García Márquez"], "categoria": "Novela", "anio_publicacion": 1924, "ejemplares": 2}
+
+### ISBN de 5 dígitos → 400 (CHECK de la tabla)
+POST {{api}}/libros
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "97800", "titulo": "X", "autores": ["Y"], "categoria": "Novela", "anio_publicacion": 2000}
+
+### Modificar el libro → 200
+PUT {{api}}/libros/9789580000001
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"titulo": "La vorágine (edición crítica)", "autores": ["Autora de Prueba"], "categoria": "Novela", "anio_publicacion": 1924}
+
+### Agregar un ejemplar → 201
+POST {{api}}/libros/9789580000001/ejemplares
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"cantidad": 1}
+
+### Dar de baja el libro → 204 (la segunda vez: 404)
+DELETE {{api}}/libros/9789580000001
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+# --------------------------------------------------------------- Préstamos
+
+### Préstamo a Sebastián → 201
+# @name prestamo
+POST {{api}}/prestamos
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"documento": "1000000006", "isbn": "9780000000001"}
+
+### Otra copia del mismo libro → 422 (trigger prestamo_un_libro_abierto)
+POST {{api}}/prestamos
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"documento": "1000000006", "isbn": "9780000000001"}
+
+### Camila está en mora → 422
+POST {{api}}/prestamos
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"documento": "1000000005", "isbn": "9780000000002"}
+
+### Préstamos vencidos → 200
+GET {{api}}/prestamos?estado=vencido
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### Devolución → 200 (la segunda vez: 422)
+POST {{api}}/prestamos/{{prestamo.response.body.id_prestamo}}/devolucion
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### La lectora intenta registrar una devolución → 403
+POST {{api}}/prestamos/9/devolucion
+Authorization: Bearer {{lector.response.body.token}}
+
+### Historial de la lectora que inició sesión → 200
+GET {{api}}/mis-prestamos
+Authorization: Bearer {{lector.response.body.token}}
+
+# ----------------------------------------------------------------- Cuentas
+
+### Contraseña corta → 400
+POST {{api}}/cuentas
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"usuario": "pedro", "contrasena": "corta"}
+
+### Crear una cuenta de bibliotecario → 201 (la segunda vez: 409)
+# @name pedro
+POST {{api}}/cuentas
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"usuario": "pedro", "contrasena": "pedro-segura-1"}
+
+### Desactivar a pedro → 200 (después su login da 401)
+PATCH {{api}}/cuentas/{{pedro.response.body.id_usuario}}
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"activo": false}
+
+### Crear una cuenta de lector → 201
+POST {{api}}/cuentas
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"usuario": "lector.prueba", "contrasena": "laura-2026-x", "rol": "lector"}
+
+### La bibliotecaria no crea cuentas → 403
+POST {{api}}/cuentas
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"usuario": "x", "contrasena": "xxxxxxxxxx"}
+
+# ---------------------------------------------------------------- Lectores
+
+### Registrar a Laura con la cuenta lector.prueba → 201 (la segunda vez: 409)
+POST {{api}}/lectores
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"usuario": "lector.prueba", "documento": "1000000099", "nombres": "Laura", "apellidos": "Ríos Castaño", "correo": "laura.rios@correo-ejemplo.edu.co", "telefono": "3001000099"}
+
+### Correo de otra lectora (sin importar mayúsculas) → 409
+PUT {{api}}/lectores/1000000099
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"nombres": "Laura", "apellidos": "Ríos", "correo": "MARIANA.GOMEZ@correo-ejemplo.edu.co"}
+
+### Dar de baja a Laura → 204
+DELETE {{api}}/lectores/1000000099
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### Prestarle a Laura inactiva → 422
+POST {{api}}/prestamos
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"documento": "1000000099", "isbn": "9780000000002"}
+
+### La lectora no ve a los lectores → 403
+GET {{api}}/lectores
+Authorization: Bearer {{lector.response.body.token}}
+
+# ---------------------------------------------------------------- Reportes
+
+### Libros más prestados → 200
+GET {{api}}/reportes/top-libros
+Authorization: Bearer {{auditor.response.body.token}}
+
+### Lectores que más leen → 200
+GET {{api}}/reportes/lectores-que-mas-leen
+Authorization: Bearer {{auditor.response.body.token}}
+
+### Morosos → 200
+GET {{api}}/reportes/morosos
+Authorization: Bearer {{auditor.response.body.token}}
+
+### Avisos de mora → 200
+GET {{api}}/reportes/avisos-mora
+Authorization: Bearer {{auditor.response.body.token}}
+
+### Reporte que no existe → 404
+GET {{api}}/reportes/libros
+Authorization: Bearer {{auditor.response.body.token}}
+
+### La bibliotecaria no ve reportes → 403
+GET {{api}}/reportes/morosos
+Authorization: Bearer {{bibliotecario.response.body.token}}

@@ -151,6 +151,95 @@ El respaldo trae los `GRANT`, pero no los roles, porque son del servidor. En
 otro servidor hay que correr antes `roles.sql`, o usar
 `pg_dumpall --roles-only`.
 
+## API REST (Hito 5)
+
+La API está en [`api/`](api/) (Node.js, Express 5, `pg`). Cada perfil se
+conecta con su rol `g1_*`, y la GUI solo habla con la API. El detalle de la
+estructura y las decisiones de diseño está en [`api/README.md`](api/README.md).
+
+### Cómo levantarla
+
+```bash
+# 1. La base, en este orden (los archivos en postgres/scripts/). Una base nueva
+#    creada con postgres/init/ ya trae el esquema, la programación, las vistas
+#    y los roles: en ese caso basta con las cargas de S14 y datos-api.sql.
+docker compose exec postgres psql -U curso -d curso -f /scripts/programacion.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/vistas-api.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/roles.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/datos-api.sql
+
+# 2. El código: copiar el CONTENIDO de api/ en node/proyecto/
+cp -R api/. node/proyecto/
+
+# 3. Arrancar el contenedor: hace npm install y npm run dev
+docker compose up -d node
+docker compose restart node
+docker compose logs -f node
+```
+
+Al arrancar, el log muestra los cinco roles (`autenticador → rol
+g1_autenticador`, …), ninguno superusuario, y termina en
+`API en http://localhost:3000 · documentación en http://localhost:3000/docs`.
+
+- **Documentación:** `http://localhost:3000/docs` (Scalar) y
+  `http://localhost:3000/openapi.json`. Cada ruta tiene su comentario
+  `@openapi`, con un cuerpo de ejemplo y sus respuestas de error.
+- **Pruebas:** [`api/pruebas.http`](api/pruebas.http) para VS Code (extensión
+  REST Client) y [`api/pruebas-api.sh`](api/pruebas-api.sh), la batería
+  completa con curl (`bash api/pruebas-api.sh`). Su salida, con 88 de 88
+  casos como se esperaba, está en
+  [`docs-S26/salida-pruebas-api.txt`](docs-S26/salida-pruebas-api.txt).
+  `datos-api.sql` deja la base lista para repetirla.
+
+### Cuentas de prueba
+
+Se crean con [`postgres/scripts/datos-api.sql`](postgres/scripts/datos-api.sql).
+Todas las contraseñas se guardan como hash bcrypt.
+
+| Usuario | Contraseña | Perfil |
+|---|---|---|
+| `marta` | `biblioteca2026` | bibliotecario |
+| `jorge` | `biblioteca2026` | administrador |
+| `lucia` | `biblioteca2026` | auditor |
+| `1000000003` (Valentina), `1000000005` (Camila), … | el mismo documento | lector (cuentas de la carga de S14) |
+
+### Endpoints
+
+| Método | Ruta | Perfil | Qué hace en la base |
+|---|---|---|---|
+| `POST` | `/login` | cualquiera | `cuenta_para_login(usuario)` (rol `g1_autenticador`) + `bcrypt.compare` |
+| `GET` | `/sesion` | con sesión | — (devuelve la cuenta y el perfil del token) |
+| `POST` | `/logout` | con sesión | — |
+| `GET` | `/libros?q=` | lector, bibliotecario | `SELECT` en la vista `catalogo` |
+| `GET` | `/libros/{isbn}` | lector, bibliotecario | `SELECT` en `catalogo` |
+| `POST` | `/libros` | bibliotecario | Transacción: `categoria`, `editorial`, `autor` (si no existen), `INSERT` en `libro`, `libro_autor` y `ejemplar` |
+| `PUT` | `/libros/{isbn}` | bibliotecario | Transacción: `UPDATE libro`, reemplaza `libro_autor` |
+| `DELETE` | `/libros/{isbn}` | bibliotecario | `UPDATE libro SET activo = false` |
+| `POST` | `/libros/{isbn}/ejemplares` | bibliotecario | `INSERT` en `ejemplar` |
+| `GET` | `/lectores?q=` | bibliotecario | `SELECT` en `lector` + `en_mora`, `prestamos_abiertos` |
+| `GET` | `/lectores/{documento}` | bibliotecario | Igual, un lector |
+| `POST` | `/lectores` | bibliotecario | Busca la cuenta de perfil lector en `usuario` e `INSERT` en `lector` |
+| `PUT` | `/lectores/{documento}` | bibliotecario | `UPDATE lector` |
+| `DELETE` | `/lectores/{documento}` | bibliotecario | `UPDATE lector SET activo = false` |
+| `GET` | `/lectores/{documento}/prestamos` | bibliotecario | `SELECT` en `prestamo_estado` |
+| `GET` | `/prestamos?estado=&abiertos=&documento=` | bibliotecario | `SELECT` en `prestamo_estado` |
+| `GET` | `/prestamos/{id}` | bibliotecario | `SELECT` en `prestamo_estado` |
+| `POST` | `/prestamos` | bibliotecario | `CALL registrar_prestamo(documento, isbn, bibliotecario de la sesión)` |
+| `POST` | `/prestamos/{id}/devolucion` | bibliotecario | `CALL registrar_devolucion(id, bibliotecario de la sesión)` |
+| `GET` | `/mis-prestamos` | lector | `mis_prestamos(cuenta de la sesión)` |
+| `GET` | `/reportes` | auditor | — (lista de reportes) |
+| `GET` | `/reportes/{nombre}` | auditor | `SELECT` en `top_libros`, `lectores_que_mas_leen`, `morosos` o `avisos_mora` (lista blanca) |
+| `GET` | `/cuentas?rol=` | administrador | `SELECT` en `usuario`, sin el hash |
+| `POST` | `/cuentas` | administrador | `bcrypt.hash` + `INSERT` en `usuario` (cualquier perfil) |
+| `PATCH` | `/cuentas/{id}` | administrador | `UPDATE usuario` de `activo` y/o `contrasena_hash` |
+
+Errores: `400` datos mal formados o que violan un `CHECK`/`NOT NULL`; `401` sin
+sesión o login fallido; `403` perfil sin permiso (en la API o en la base);
+`404` no existe; `409` clave repetida; `422` regla de negocio de un
+procedimiento o trigger del Hito 4, con su mensaje. La carga masiva por CSV
+no se expone en la API: sigue siendo el script SQL de S14
+(`carga-libros.sql`, `carga-lectores.sql`).
+
 ## Qué trae
 
 | Servicio | Imagen | Para qué | Puerto en tu máquina |

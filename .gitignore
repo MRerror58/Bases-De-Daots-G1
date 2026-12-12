@@ -20,3 +20,6 @@ pgadmin/data/
 
 # Respaldos de pg_dump (S25): el comando se documenta en el README, el archivo no se sube.
 *.dump
+
+# Dependencias de la API (las instala npm dentro del contenedor)
+api/node_modules/

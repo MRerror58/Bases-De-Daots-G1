@@ -1,0 +1,184 @@
+================================ Sesión
+ok  [401, esperado 401] POST /login · Contraseña equivocada
+      {"error":"Usuario o contraseña incorrectos"}
+ok  [401, esperado 401] POST /login · Usuario que no existe (mismo mensaje)
+      {"error":"Usuario o contraseña incorrectos"}
+ok  [400, esperado 400] POST /login · Falta la contraseña
+      {"error":"Se requieren usuario y contrasena"}
+ok  [400, esperado 400] POST /login · JSON mal formado
+      {"error":"El cuerpo no es un JSON válido"}
+ok  [200, esperado 200] POST /login · Login de una lectora (documento/documento)
+      {"token":"3b131026-5433-4bb2-8d44-95d8ae13071b","perfil":"lector","usuario":"1000000003"}
+ok  [200, esperado 200] GET /sesion · Quién soy
+      {"usuario":"marta","perfil":"bibliotecario"}
+ok  [401, esperado 401] GET /libros · Catálogo sin token
+      {"error":"Debe iniciar sesión"}
+ok  [401, esperado 401] GET /libros · Token inventado
+      {"error":"Debe iniciar sesión"}
+ok  [404, esperado 404] GET /nada · Ruta que no existe
+      {"error":"No existe GET /nada"}
+================================ Libros
+ok  [200, esperado 200] GET /libros?q=borges · Lectora busca "borges"
+      [{"isbn":"9780000000008","titulo":"El Aleph","autores":"Jorge Luis Borges","categoria":"Cuento","editorial":null,"anio_publicacion":1949,"ejemplares":2,"disponibles":2},{"isbn":"9780000000007","titulo":"Ficciones","autores":"Jorge Luis Borges","categoria":"Cuento","editorial":null,"anio_publicacion"
+ok  [200, esperado 200] GET /libros/9780000000007 · Un libro
+      {"isbn":"9780000000007","titulo":"Ficciones","autores":"Jorge Luis Borges","categoria":"Cuento","editorial":null,"anio_publicacion":1944,"ejemplares":2,"disponibles":1}
+ok  [404, esperado 404] GET /libros/9780000000099 · Libro que no existe
+      {"error":"No existe un libro activo con ese ISBN"}
+ok  [403, esperado 403] GET /libros · Auditora no ve el catálogo
+      {"error":"El perfil auditor no puede hacer esta operación"}
+ok  [403, esperado 403] POST /libros · Lectora intenta crear un libro
+      {"error":"El perfil lector no puede hacer esta operación"}
+ok  [201, esperado 201] POST /libros · Bibliotecaria crea un libro con 2 copias
+      {"isbn":"9789580000001","titulo":"La vorágine","autores":"Autora de Prueba; Gabriel García Márquez","categoria":"Novela","editorial":null,"anio_publicacion":1924,"ejemplares":2,"disponibles":2}
+ok  [409, esperado 409] POST /libros · El mismo ISBN otra vez
+      {"error":"Ya existe un registro con ese valor","detalle":"Key (isbn)=(9789580000001) already exists."}
+ok  [400, esperado 400] POST /libros · ISBN de 5 dígitos (CHECK)
+      {"error":"Un valor no cumple una regla de la tabla","detalle":"Failing row contains (97800, X, 2000, t, 7, null)."}
+ok  [400, esperado 400] POST /libros · Sin autores
+      {"error":"autores debe ser una lista con al menos un nombre"}
+ok  [400, esperado 400] POST /libros · Año que no es número
+      {"error":"Un valor no tiene el formato esperado","detalle":"invalid input syntax for type smallint: \"mil\""}
+ok  [400, esperado 400] POST /libros · Año fuera de rango (CHECK)
+      {"error":"Un valor no cumple una regla de la tabla","detalle":"Failing row contains (9789580000002, X, 1200, t, 7, null)."}
+ok  [400, esperado 400] POST /libros · Sin título (NOT NULL)
+      {"error":"Falta un dato obligatorio","detalle":"Failing row contains (9789580000002, null, 2000, t, 7, null)."}
+ok  [200, esperado 200] PUT /libros/9789580000001 · Modificar el libro (un solo autor)
+      {"isbn":"9789580000001","titulo":"La vorágine (edición crítica)","autores":"Autora de Prueba","categoria":"Novela","editorial":null,"anio_publicacion":1924,"activo":true}
+ok  [404, esperado 404] PUT /libros/9780000000099 · Modificar un libro que no existe
+      {"error":"No existe un libro con ese ISBN"}
+ok  [201, esperado 201] POST /libros/9789580000001/ejemplares · Agregar un ejemplar
+      {"isbn":"9789580000001","ejemplares":[102]}
+ok  [400, esperado 400] POST /libros/9789580000001/ejemplares · Cantidad inválida
+      {"error":"cantidad debe ser un entero entre 1 y 50"}
+ok  [204, esperado 204] DELETE /libros/9789580000001 · Dar de baja el libro
+      
+ok  [404, esperado 404] DELETE /libros/9789580000001 · Darlo de baja otra vez
+      {"error":"No existe un libro activo con ese ISBN"}
+ok  [404, esperado 404] GET /libros/9789580000001 · Ya no aparece en el catálogo
+      {"error":"No existe un libro activo con ese ISBN"}
+================================ Préstamos
+ok  [201, esperado 201] POST /prestamos · Préstamo a Sebastián
+      {"id_prestamo":16,"documento":"1000000006","lector":"Sebastián González Morales","isbn":"9780000000001","titulo":"Cien años de soledad","id_ejemplar":2,"fecha_prestamo":"2026-12-12","fecha_vencimiento":"2026-12-26","fecha_devolucion":null,"estado":"activo"}
+ok  [422, esperado 422] POST /prestamos · Otra copia del mismo libro (TRIGGER)
+      {"error":"El lector 6 ya tiene abierto un préstamo del libro 9780000000001"}
+ok  [201, esperado 201] POST /prestamos · Segundo préstamo de Sebastián
+      {"id_prestamo":18,"documento":"1000000006","lector":"Sebastián González Morales","isbn":"9780000000002","titulo":"El amor en los tiempos del cólera","id_ejemplar":5,"fecha_prestamo":"2026-12-12","fecha_vencimiento":"2026-12-26","fecha_devolucion":null,"estado":"activo"}
+ok  [201, esperado 201] POST /prestamos · Tercero
+      {"id_prestamo":19,"documento":"1000000006","lector":"Sebastián González Morales","isbn":"9780000000006","titulo":"La casa de los espíritus","id_ejemplar":15,"fecha_prestamo":"2026-12-12","fecha_vencimiento":"2026-12-26","fecha_devolucion":null,"estado":"activo"}
+ok  [422, esperado 422] POST /prestamos · Cuarto: ya tiene 3 abiertos
+      {"error":"El lector 1000000006 ya tiene 3 préstamos abiertos"}
+ok  [422, esperado 422] POST /prestamos · Camila está en mora
+      {"error":"El lector 1000000005 tiene préstamos en mora"}
+ok  [422, esperado 422] POST /prestamos · Lector que no existe
+      {"error":"El lector 1000000099 no existe"}
+ok  [422, esperado 422] POST /prestamos · Libro dado de baja
+      {"error":"El libro 9789580000001 está inactivo"}
+ok  [400, esperado 400] POST /prestamos · Falta el ISBN
+      {"error":"Se requieren documento e isbn"}
+ok  [403, esperado 403] POST /prestamos · La lectora no puede prestar
+      {"error":"El perfil lector no puede hacer esta operación"}
+ok  [200, esperado 200] GET /prestamos?estado=vencido · Préstamos vencidos
+      [{"id_prestamo":8,"documento":"1000000003","lector":"Valentina López Díaz","isbn":"9780000000010","titulo":"La sombra del viento","id_ejemplar":27,"fecha_prestamo":"2026-11-12","fecha_vencimiento":"2026-11-26","fecha_devolucion":null,"estado":"vencido"},{"id_prestamo":10,"documento":"1000000004","
+ok  [200, esperado 200] GET /prestamos?abiertos=true&documento=1000000006 · Préstamos abiertos de Sebastián
+      [{"id_prestamo":16,"documento":"1000000006","lector":"Sebastián González Morales","isbn":"9780000000001","titulo":"Cien años de soledad","id_ejemplar":2,"fecha_prestamo":"2026-12-12","fecha_vencimiento":"2026-12-26","fecha_devolucion":null,"estado":"activo"},{"id_prestamo":18,"documento":"1000000
+ok  [400, esperado 400] GET /prestamos?estado=perdido · Estado que no existe
+      {"error":"estado debe ser uno de: activo, vencido, devuelto"}
+ok  [200, esperado 200] GET /prestamos/16 · Un préstamo
+      {"id_prestamo":16,"documento":"1000000006","lector":"Sebastián González Morales","isbn":"9780000000001","titulo":"Cien años de soledad","id_ejemplar":2,"fecha_prestamo":"2026-12-12","fecha_vencimiento":"2026-12-26","fecha_devolucion":null,"estado":"activo"}
+ok  [400, esperado 400] GET /prestamos/abc · Id que no es número
+      {"error":"Un valor no tiene el formato esperado","detalle":"invalid input syntax for type integer: \"abc\""}
+ok  [404, esperado 404] GET /prestamos/9999 · Préstamo que no existe
+      {"error":"No existe un préstamo con ese id"}
+ok  [200, esperado 200] POST /prestamos/16/devolucion · Devolución
+      {"id_prestamo":16,"documento":"1000000006","lector":"Sebastián González Morales","isbn":"9780000000001","titulo":"Cien años de soledad","id_ejemplar":2,"fecha_prestamo":"2026-12-12","fecha_vencimiento":"2026-12-26","fecha_devolucion":"2026-12-12","estado":"devuelto"}
+ok  [422, esperado 422] POST /prestamos/16/devolucion · La misma devolución otra vez
+      {"error":"El préstamo 16 no existe o ya fue devuelto"}
+ok  [400, esperado 400] POST /prestamos/abc/devolucion · Devolución con id inválido
+      {"error":"Un valor no tiene el formato esperado","detalle":"invalid input syntax for type integer: \"abc\""}
+ok  [403, esperado 403] POST /prestamos/9/devolucion · La lectora no puede recibir devoluciones
+      {"error":"El perfil lector no puede hacer esta operación"}
+ok  [200, esperado 200] GET /mis-prestamos · Historial de Valentina (sesión)
+      [{"id_prestamo":9,"isbn":"9780000000003","titulo":"Crónica de una muerte anunciada","fecha_prestamo":"2026-12-07","fecha_vencimiento":"2026-12-21","fecha_devolucion":null,"estado":"activo"},{"id_prestamo":8,"isbn":"9780000000010","titulo":"La sombra del viento","fecha_prestamo":"2026-11-12","fecha_
+ok  [200, esperado 200] GET /mis-prestamos · Historial de Camila (sesión)
+      [{"id_prestamo":15,"isbn":"9780000000005","titulo":"Pedro Páramo","fecha_prestamo":"2026-11-26","fecha_vencimiento":"2026-12-10","fecha_devolucion":null,"estado":"vencido"},{"id_prestamo":14,"isbn":"9780000000011","titulo":"Como agua para chocolate","fecha_prestamo":"2026-11-07","fecha_vencimiento"
+ok  [403, esperado 403] GET /mis-prestamos · La bibliotecaria no tiene "mis préstamos"
+      {"error":"El perfil bibliotecario no puede hacer esta operación"}
+================================ Cuentas
+ok  [200, esperado 200] GET /cuentas?rol=bibliotecario · Listar bibliotecarios
+      [{"id_usuario":58,"nombre_usuario":"marta","rol":"bibliotecario","activo":true,"fecha_creacion":"2026-12-12T16:25:53.915Z"}]
+ok  [400, esperado 400] POST /cuentas · Contraseña corta
+      {"error":"La contraseña debe tener al menos 8 caracteres"}
+ok  [400, esperado 400] POST /cuentas · Perfil que no existe
+      {"error":"rol debe ser uno de: lector, bibliotecario, administrador, auditor"}
+ok  [201, esperado 201] POST /cuentas · Crear a pedro (bibliotecario)
+      {"id_usuario":70,"nombre_usuario":"pedro","rol":"bibliotecario","activo":true,"fecha_creacion":"2026-12-12T16:31:05.349Z"}
+ok  [409, esperado 409] POST /cuentas · Pedro otra vez
+      {"error":"Ya existe un registro con ese valor","detalle":"Key (nombre_usuario)=(pedro) already exists."}
+ok  [200, esperado 200] POST /login · Login de pedro
+      {"token":"a6a4fb4d-e7a0-4e49-b57b-f693937f244d","perfil":"bibliotecario","usuario":"pedro"}
+ok  [200, esperado 200] PATCH /cuentas/70 · Desactivar a pedro
+      {"id_usuario":70,"nombre_usuario":"pedro","rol":"bibliotecario","activo":false,"fecha_creacion":"2026-12-12T16:31:05.349Z"}
+ok  [401, esperado 401] POST /login · Login de pedro desactivado
+      {"error":"Usuario o contraseña incorrectos"}
+ok  [200, esperado 200] PATCH /cuentas/70 · Reactivarlo con contraseña nueva
+      {"id_usuario":70,"nombre_usuario":"pedro","rol":"bibliotecario","activo":true,"fecha_creacion":"2026-12-12T16:31:05.349Z"}
+ok  [200, esperado 200] POST /login · Login con la contraseña nueva
+      {"token":"535e5991-09b1-4ce8-bf84-0438662f99a5","perfil":"bibliotecario","usuario":"pedro"}
+ok  [400, esperado 400] PATCH /cuentas/70 · PATCH sin nada que cambiar
+      {"error":"Se espera activo y/o contrasena"}
+ok  [404, esperado 404] PATCH /cuentas/99999 · Cuenta que no existe
+      {"error":"No existe una cuenta con ese id"}
+ok  [201, esperado 201] POST /cuentas · Cuenta de lector para Laura
+      {"id_usuario":72,"nombre_usuario":"lector.prueba","rol":"lector","activo":true,"fecha_creacion":"2026-12-12T16:31:07.659Z"}
+ok  [403, esperado 403] POST /cuentas · La bibliotecaria no crea cuentas
+      {"error":"El perfil bibliotecario no puede hacer esta operación"}
+================================ Lectores
+ok  [200, esperado 200] GET /lectores?q=gomez · Buscar "gomez"
+      [{"documento":"1000000001","nombres":"Mariana","apellidos":"Gómez Rojas","correo":"mariana.gomez@correo-ejemplo.edu.co","telefono":"3001000001","direccion":null,"fecha_registro":"2026-11-16","activo":true,"en_mora":false,"prestamos_abiertos":0}]
+ok  [200, esperado 200] GET /lectores/1000000004 · Un lector (con mora y abiertos)
+      {"documento":"1000000004","nombres":"Juan David","apellidos":"Martínez Ruiz","correo":"juan.martinez@correo-ejemplo.edu.co","telefono":"3001000004","direccion":null,"fecha_registro":"2026-11-16","activo":true,"en_mora":true,"prestamos_abiertos":3}
+ok  [404, esperado 404] GET /lectores/1000000099 · Lector que no existe
+      {"error":"No existe un lector con ese documento"}
+ok  [403, esperado 403] GET /lectores · La lectora no ve a los lectores
+      {"error":"El perfil lector no puede hacer esta operación"}
+ok  [201, esperado 201] POST /lectores · Registrar a Laura
+      {"documento":"1000000099","nombres":"Laura","apellidos":"Ríos Castaño","correo":"laura.rios@correo-ejemplo.edu.co","telefono":"3001000099","direccion":null,"fecha_registro":"2026-12-12","activo":true,"en_mora":false,"prestamos_abiertos":0}
+ok  [409, esperado 409] POST /lectores · La misma cuenta para otro lector
+      {"error":"Ya existe un registro con ese valor","detalle":"Key (id_usuario)=(72) already exists."}
+ok  [422, esperado 422] POST /lectores · Cuenta que no es de lector
+      {"error":"La cuenta marta no existe o no es de perfil lector"}
+ok  [400, esperado 400] PUT /lectores/1000000099 · Correo inválido (CHECK)
+      {"error":"Un valor no cumple una regla de la tabla","detalle":"Failing row contains (23, 72, 1000000099, Laura, Ríos, no-es-correo, null, null, 2026-12-12, t)."}
+ok  [409, esperado 409] PUT /lectores/1000000099 · Correo de otra lectora
+      {"error":"Ya existe un registro con ese valor","detalle":"Key (lower(correo::text))=(mariana.gomez@correo-ejemplo.edu.co) already exists."}
+ok  [200, esperado 200] PUT /lectores/1000000099 · Modificar a Laura
+      {"documento":"1000000099","nombres":"Laura","apellidos":"Ríos Castaño","correo":"laura.rios@correo-ejemplo.edu.co","telefono":"3009999999","direccion":null,"fecha_registro":"2026-12-12","activo":true,"en_mora":false,"prestamos_abiertos":0}
+ok  [404, esperado 404] PUT /lectores/1000000098 · Modificar un lector que no existe
+      {"error":"No existe un lector con ese documento"}
+ok  [204, esperado 204] DELETE /lectores/1000000099 · Dar de baja a Laura
+      
+ok  [404, esperado 404] DELETE /lectores/1000000099 · Darla de baja otra vez
+      {"error":"No existe un lector activo con ese documento"}
+ok  [422, esperado 422] POST /prestamos · Prestarle a Laura inactiva
+      {"error":"El lector 1000000099 está inactivo y no puede pedir préstamos"}
+ok  [200, esperado 200] GET /lectores/1000000005/prestamos · Historial de Camila (bibliotecaria)
+      [{"id_prestamo":15,"isbn":"9780000000005","titulo":"Pedro Páramo","id_ejemplar":13,"fecha_prestamo":"2026-11-26","fecha_vencimiento":"2026-12-10","fecha_devolucion":null,"estado":"vencido"},{"id_prestamo":14,"isbn":"9780000000011","titulo":"Como agua para chocolate","id_ejemplar":31,"fecha_prestamo
+================================ Reportes
+ok  [200, esperado 200] GET /reportes · Lista de reportes
+      ["top-libros","lectores-que-mas-leen","morosos","avisos-mora"]
+ok  [200, esperado 200] GET /reportes/top-libros · Libros más prestados
+      [{"isbn":"9780000000001","titulo":"Cien años de soledad","autores":"Gabriel García Márquez","prestamos":5},{"isbn":"9780000000004","titulo":"Rayuela","autores":"Julio Cortázar","prestamos":3},{"isbn":"9780000000007","titulo":"Ficciones","autores":"Jorge Luis Borges","prestamos":2}]
+ok  [200, esperado 200] GET /reportes/lectores-que-mas-leen · Lectores que más leen
+      [{"documento":"1000000001","nombres":"Mariana","apellidos":"Gómez Rojas","devueltos":3},{"documento":"1000000002","nombres":"Santiago","apellidos":"Rodríguez Pérez","devueltos":3}]
+ok  [200, esperado 200] GET /reportes/morosos · Morosos
+      [{"documento":"1000000005","nombres":"Camila","apellidos":"Hernández Torres"},{"documento":"1000000003","nombres":"Valentina","apellidos":"López Díaz"},{"documento":"1000000004","nombres":"Juan David","apellidos":"Martínez Ruiz"}]
+ok  [200, esperado 200] GET /reportes/avisos-mora · Avisos de mora
+      [{"id_prestamo":12,"lector":"Juan David Martínez Ruiz","correo":"juan.martinez@correo-ejemplo.edu.co","telefono":"3001000004","titulo":"Ficciones","fecha_vencimiento":"2026-11-16","dias_mora":26},{"id_prestamo":8,"lector":"Valentina López Díaz","correo":"valentina.lopez@correo-ejemplo.edu.co","te
+ok  [404, esperado 404] GET /reportes/libros · Reporte que no existe
+      {"error":"No existe el reporte libros"}
+ok  [404, esperado 404] GET /reportes/usuario · Nombre de una tabla (lista blanca)
+      {"error":"No existe el reporte usuario"}
+ok  [403, esperado 403] GET /reportes/morosos · La bibliotecaria no ve reportes
+      {"error":"El perfil bibliotecario no puede hacer esta operación"}
+
+Resultado: 88 como se esperaba, 0 distintas

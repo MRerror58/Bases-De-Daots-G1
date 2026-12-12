@@ -1,0 +1,78 @@
+== A1. Devolución
+ok  [200, esperado 200] Devolver el préstamo 7 como marta
+      {"id":7,"id_ejemplar":5,"documento":"1000000003","fecha_prestamo":"2026-12-09","fecha_esperada":"2026-12-23","fecha_devolucion":"2026-12-12"}
+ok  [422, esperado 422] La misma devolución otra vez
+      {"error":"El préstamo 7 no existe o ya fue devuelto"}
+ok  [400, esperado 400] Id que no es número
+      {"error":"Un valor no tiene el formato esperado","detalle":"invalid input syntax for type integer: \"abc\""}
+ok  [403, esperado 403] Devolver como valentina (lector)
+      {"error":"El perfil lector no puede hacer esta operación"}
+== A2. Historial del lector
+ok  [200, esperado 200] valentina: Rayuela
+      [{"id":7,"titulo":"Rayuela","fecha_prestamo":"2026-12-09","fecha_esperada":"2026-12-23","fecha_devolucion":"2026-12-12","en_mora":false}]
+ok  [200, esperado 200] camila: El Aleph, en mora
+      [{"id":6,"titulo":"El Aleph","fecha_prestamo":"2026-11-17","fecha_esperada":"2026-12-01","fecha_devolucion":null,"en_mora":true}]
+ok  [403, esperado 403] marta no es lectora
+      {"error":"El perfil bibliotecario no puede hacer esta operación"}
+== A3. Reportes
+ok  [200, esperado 200] avisos-mora como lucia
+      [{"id_prestamo":6,"lector":"Camila Hernández Torres","correo":"camila.hernandez@correo-ejemplo.edu.co","telefono":"3001000005","titulo":"El Aleph","dias_mora":11}]
+ok  [200, esperado 200] lectores-que-mas-leen como lucia
+      [{"documento":"1000000001","nombres":"Mariana","apellidos":"Gómez Rojas","leidos":2}]
+ok  [404, esperado 404] Reporte que no existe
+      {"error":"No existe el reporte libros"}
+ok  [404, esperado 404] Nombre que no es de la lista (tabla)
+      {"error":"No existe el reporte cuenta"}
+ok  [403, esperado 403] morosos como marta
+      {"error":"El perfil bibliotecario no puede hacer esta operación"}
+== A4. Lectores
+ok  [201, esperado 201] Crear a Laura
+      {"documento":"1000000007","nombres":"Laura","apellidos":"R�os Casta�o","correo":"laura.rios@correo-ejemplo.edu.co","telefono":"3001000007","activo":true}
+ok  [409, esperado 409] Otro lector con el mismo correo
+      {"error":"Ya existe un registro con ese valor","detalle":"Key (correo)=(laura.rios@correo-ejemplo.edu.co) already exists."}
+ok  [200, esperado 200] Modificar a Laura
+      {"documento":"1000000007","nombres":"Laura","apellidos":"R�os Casta�o","correo":"laura.rios@correo-ejemplo.edu.co","telefono":"3009999999","activo":true}
+ok  [200, esperado 200] Listar lectores (con en_mora)
+      [{"documento":"1000000001","nombres":"Mariana","apellidos":"Gómez Rojas","correo":"mariana.gomez@correo-ejemplo.edu.co","telefono":"3001000001","activo":true,"en_mora":false},{"documento":"1000000006","nombres":"Sebastián","apellidos":"González Morales","correo":"sebastian.gonzalez@correo-ejemplo.edu.co","telefono":"3001000006","activo":true,"en_mora":false},{"documento":"1000000005","nombres":
+ok  [204, esperado 204] Dar de baja a Laura
+      
+ok  [422, esperado 422] Prestarle un libro a Laura inactiva
+      {"error":"El lector 1000000007 está inactivo"}
+ok  [404, esperado 404] Lector que no existe
+      {"error":"No existe un lector con ese documento"}
+== A5. Cuentas
+ok  [400, esperado 400] Contraseña corta
+      {"error":"Se requiere usuario y una contraseña de al menos 8 caracteres"}
+ok  [201, esperado 201] Crear a pedro
+      {"id":6,"usuario":"pedro","perfil":"bibliotecario","activa":true}
+ok  [200, esperado 200] Login de pedro
+      {"token":"b89b1c62-92d4-46b2-8a09-a6375c38c270","perfil":"bibliotecario"}
+ok  [200, esperado 200] Desactivar la cuenta 6 (pedro)
+      {"id":6,"usuario":"pedro","perfil":"bibliotecario","activa":false}
+ok  [401, esperado 401] Login de pedro desactivado
+      {"error":"Usuario o contraseña incorrectos"}
+ok  [404, esperado 404] Cuenta 1 es lectora: no se toca
+      {"error":"No existe una cuenta de bibliotecario con ese id"}
+ok  [403, esperado 403] Crear cuenta como marta
+      {"error":"El perfil bibliotecario no puede hacer esta operación"}
+ok  [200, esperado 200] Listar cuentas (sin hashes)
+      [{"id":1,"usuario":"valentina","perfil":"lector","documento":"1000000003","activa":true},{"id":2,"usuario":"camila","perfil":"lector","documento":"1000000005","activa":true},{"id":3,"usuario":"marta","perfil":"bibliotecario","documento":null,"activa":true},{"id":4,"usuario":"jorge","perfil":"administrador","documento":null,"activa":true},{"id":5,"usuario":"lucia","perfil":"auditor","documento":nul
+== A6. Inyección SQL por HTTP (ruta temporal /inseguro/libros)
+ok  [200, esperado 200] 1. lector, q=ra: 2 libros
+      [{"isbn":"9780000000005","titulo":"Pedro Páramo"},{"isbn":"9780000000004","titulo":"Rayuela"}]
+ok  [200, esperado 200] 2. lector, q=' OR true --: los 6 libros
+      [{"isbn":"9780000000005","titulo":"Pedro Páramo"},{"isbn":"9780000000004","titulo":"Rayuela"},{"isbn":"9780000000009","titulo":"Don Quijote de la Mancha"},{"isbn":"9780000000008","titulo":"El Aleph"},{"isbn":"9780000000001","titulo":"Cien años de soledad"},{"isbn":"9780000000007","titulo":"Ficciones"}]
+ok  [403, esperado 403] 3. lector, UPDATE inyectado: permiso denegado
+      {"error":"El rol de la base de datos no tiene permiso","detalle":"permission denied for table libro"}
+ok  [200, esperado 200] 4. bibliotecario, UPDATE inyectado: pasa
+      [[{"isbn":"9780000000005","titulo":"Pedro Páramo"},{"isbn":"9780000000004","titulo":"Rayuela"},{"isbn":"9780000000009","titulo":"Don Quijote de la Mancha"},{"isbn":"9780000000008","titulo":"El Aleph"},{"isbn":"9780000000001","titulo":"Cien años de soledad"},{"isbn":"9780000000007","titulo":"Ficciones"}],[]]
+   títulos después de la fila 4:
+[{"isbn":"9780000000005","titulo":"HACKEADO","autor":"Juan Rulfo","categoria":"Novela","ejemplares":1,"disponibles":0},{"isbn":"9780000000004","titulo":"HACKEADO","autor":"Julio Cortázar","categoria":"Novela","ejemplares":2,"disponibles":2},{"isbn":"9780000000009","titulo":"HACKEADO","autor":"Migue
+ok  [200, esperado 200] 5. bibliotecario, el mismo texto en GET /libros?q= (parametrizada)
+      []
+
+== Log de la API durante A6 (docker compose logs node)
+SQL armado: SELECT isbn, titulo FROM catalogo WHERE titulo ILIKE '%ra%'
+SQL armado: SELECT isbn, titulo FROM catalogo WHERE titulo ILIKE '%' OR true --%'
+SQL armado: SELECT isbn, titulo FROM catalogo WHERE titulo ILIKE '%'; UPDATE libro SET titulo = 'HACKEADO' --%'
+SQL armado: SELECT isbn, titulo FROM catalogo WHERE titulo ILIKE '%'; UPDATE libro SET titulo = 'HACKEADO' --%'
