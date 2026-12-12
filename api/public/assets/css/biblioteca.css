@@ -1,0 +1,76 @@
+section[id] {
+    scroll-margin-top: 5rem;
+}
+
+.landing-mobile-drawer {
+    position: absolute;
+    width: 100%;
+}
+
+@media (min-width: 961px) {
+    .landing-mobile-drawer {
+        display: none;
+    }
+}
+
+#acceso .modal-body {
+    display: grid;
+    gap: 1rem;
+}
+
+#acceso [role="alert"] {
+    color: var(--danger);
+    margin: 0;
+}
+
+#consultas section + section {
+    border-top: 1px solid var(--border-subtle);
+}
+
+.toolbar-actions {
+    width: min(100%, 15rem);
+}
+
+.data-table small {
+    display: block;
+    color: var(--ink-muted);
+    margin-top: .25rem;
+}
+
+.data-table .btn,
+.data-table .status-pill {
+    white-space: nowrap;
+}
+
+.ficha {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 1rem;
+    margin: 0 0 1.5rem;
+    overflow-wrap: anywhere;
+}
+
+.ficha dd {
+    margin: .2rem 0 0;
+}
+
+@media (max-width: 640px) {
+    .toolbar-search, .toolbar-actions {
+        width: 100%;
+        max-width: none;
+    }
+
+    .data-table td:first-child {
+        min-width: 10rem;
+    }
+}
+
+@media (max-width: 374px) {
+    .kumo-logo-mark {
+        display: none;
+    }
+
+    .kumo-logo-text {
+        font-size: 1rem;
+    }
+}

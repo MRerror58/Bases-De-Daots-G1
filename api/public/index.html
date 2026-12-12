@@ -1,16 +1,134 @@
 <!doctype html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>API del Proyecto Biblioteca</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Biblioteca | Grupo 1</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&amp;family=DM+Sans:wght@400;500;600;700&amp;display=swap">
+    <link rel="stylesheet" href="assets/css/styles.css">
+    <link rel="stylesheet" href="assets/css/app.css">
+    <link rel="stylesheet" href="assets/css/index.css">
+    <link rel="stylesheet" href="assets/css/biblioteca.css">
+    <script src="assets/js/config.js"></script>
+    <script defer src="assets/js/ascii-wake.js"></script>
+    <script defer src="assets/js/ui-controls.js"></script>
+    <script defer src="assets/js/index.js"></script>
+    <script type="module" src="assets/js/app.js"></script>
 </head>
 <body>
-  <h1>API del Proyecto Biblioteca</h1>
-  <p>La API está corriendo. La documentación interactiva está en <a href="/docs">/docs</a>
-     y el documento OpenAPI en <a href="/openapi.json">/openapi.json</a>.</p>
-  <p>Esta carpeta (<code>public/</code>) es donde va la GUI del proyecto: se sirve desde el
-     mismo servidor que la API, así que el navegador llama a <code>fetch('/libros')</code>
-     sin configurar CORS y sin credenciales de la base.</p>
+<a href="#main-content" class="skip-link">Ir al contenido principal</a>
+<header class="landing-header">
+    <div class="landing-header-inner">
+        <a href="#inicio" class="kumo-logo">
+            <svg class="kumo-logo-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="36" height="36" rx="8" fill="currentColor" opacity=".12"/>
+                <path d="M20 14Q15 10 9 12V27Q15 25 20 29Q25 25 31 27V12Q25 10 20 14V29"
+                      stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+                <path d="M25 11V21L27 19L29 21V11Z" fill="var(--accent)"/>
+            </svg>
+            <span class="kumo-logo-copy">
+                <span class="kumo-logo-text">Biblioteca</span>
+                <span class="kumo-logo-sub">Grupo 1</span>
+            </span>
+        </a>
+        <nav class="landing-nav" aria-label="Secciones" id="navegacion" hidden>
+            <a href="#catalogo">Catálogo</a>
+            <a href="#lectores">Lectores</a>
+            <a href="#prestamos">Préstamos</a>
+            <a href="#reglas">Reglas de préstamo</a>
+        </nav>
+        <div class="landing-actions">
+            <button class="btn btn-secondary header-action" id="actualizar" title="Actualizar datos" aria-label="Actualizar datos" hidden>
+                <svg class="header-action-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 4v6h-6M4 20v-6h6M20 10A8 8 0 0 0 5 8M4 14a8 8 0 0 0 15 2"/>
+                </svg>
+            </button>
+            <button class="btn btn-primary btn-sm" id="salir" hidden>Salir</button>
+            <button class="btn btn-secondary btn-sm landing-mobile-trigger" id="landingMenuBtn" aria-expanded="false" aria-controls="landingMobileDrawer" aria-label="Menú principal" onclick="toggleLandingMenu()" hidden>
+                <svg class="header-action-svg" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+            </button>
+            <button id="themeToggle" class="theme-icon-btn" onclick="toggleTheme()" aria-label="Cambiar tema">
+                <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                </svg>
+                <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4"/>
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+    <nav class="landing-mobile-drawer" id="landingMobileDrawer" aria-label="Menú móvil" inert></nav>
+</header>
+
+<main id="main-content" tabindex="-1">
+    <section class="hero-band" id="inicio" data-ascii-wake="cursor" data-ascii-bg="."
+             data-ascii-mid=":+*" data-ascii-active="#@" data-ascii-wave="~^*+O" data-ascii-cell="16">
+        <div class="landing-shell hero-grid">
+            <div>
+                <p class="hero-kicker">Consulta de biblioteca</p>
+                <h1 class="hero-title">Libros y préstamos</h1>
+                <p class="hero-lead">Busca libros por título o autor, revisa cuántos ejemplares quedan disponibles y consulta el historial de cada lector.</p>
+                <div class="hero-cta-row" id="acciones" hidden>
+                    <a class="btn btn-accent" href="#catalogo">Buscar libros</a>
+                    <a class="btn btn-primary" href="#prestamos">Ver préstamos</a>
+                    <a class="btn btn-secondary" href="#lectores">Consultar lectores</a>
+                </div>
+            </div>
+            <aside class="hero-board reveal-item">
+                <form id="acceso" method="post" action="/login">
+                    <div class="hero-board-head"><strong>Acceso de bibliotecario</strong></div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label for="usuario">Usuario</label>
+                            <input id="usuario" class="form-control" name="usuario" autocomplete="username" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="clave">Contraseña</label>
+                            <input id="clave" class="form-control" type="password" name="contrasena" autocomplete="current-password" required>
+                        </div>
+                        <p role="alert" hidden></p>
+                        <button class="btn btn-accent">Ingresar</button>
+                    </div>
+                </form>
+                <div id="resumen" hidden>
+                    <div class="hero-board-head"><strong>Estado de la biblioteca</strong><span class="tag">Solo lectura</span></div>
+                    <div class="hero-board-stats">
+                        <div class="hero-stat-cell"><span class="hero-stat-num tabular-nums" id="titulos"></span><span class="hero-stat-lbl">Títulos</span></div>
+                        <div class="hero-stat-cell"><span class="hero-stat-num tabular-nums" id="copias"></span><span class="hero-stat-lbl">Ejemplares disponibles</span></div>
+                        <div class="hero-stat-cell"><span class="hero-stat-num tabular-nums" id="abiertos"></span><span class="hero-stat-lbl">Préstamos abiertos</span></div>
+                        <div class="hero-stat-cell"><span class="hero-stat-num tabular-nums" id="vencidos"></span><span class="hero-stat-lbl">Préstamos vencidos</span></div>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </section>
+    <div id="consultas" hidden>
+        <section class="landing-shell best-sellers-band" id="catalogo"></section>
+        <section class="landing-shell best-sellers-band" id="lectores"></section>
+        <section class="landing-shell best-sellers-band" id="prestamos"></section>
+    </div>
+    <section class="purpose-band" id="reglas">
+        <div class="landing-shell purpose-layout">
+            <h2>Reglas de préstamo</h2>
+            <div class="purpose-ledger reveal-item">
+                <div class="purpose-row"><strong>Plazo de 14 días</strong><p>El plazo cuenta desde la fecha del préstamo. Una devolución libera el ejemplar.</p></div>
+                <div class="purpose-row"><strong>Hasta 3 préstamos</strong><p>El lector debe estar activo y al día. Si tiene un préstamo vencido, debe devolverlo antes de pedir otro libro.</p></div>
+                <div class="purpose-row"><strong>Una copia por título</strong><p>El libro debe estar activo y tener una copia disponible. Un mismo lector solo puede tener un ejemplar del mismo ISBN a la vez.</p></div>
+            </div>
+        </div>
+    </section>
+</main>
+<div class="modal-overlay" id="detalle" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-detalle">
+        <div class="modal-header">
+            <h3 id="titulo-detalle"></h3>
+            <button class="modal-close" aria-label="Cerrar" onclick="closeModal('detalle')">×</button>
+        </div>
+        <div class="modal-body" id="contenido-detalle"></div>
+    </div>
+</div>
 </body>
 </html>
