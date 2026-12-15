@@ -63,6 +63,10 @@
                         <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3Z M12 6v15"/></svg>
                         <span class="nav-label">Pedir libros</span>
                     </a>
+                    <a class="nav-item" title="Libros" href="#libros" hidden>
+                        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3Z M12 6v15"/></svg>
+                        <span class="nav-label">Libros</span>
+                    </a>
                     <a class="nav-item" title="Mis préstamos" href="#mios">
                         <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 7v5l4 2M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0"/></svg>
                         <span class="nav-label">Mis préstamos</span>
@@ -82,7 +86,7 @@
             <div class="nav-section-collapse" id="nav-gestion">
                 <div class="nav-section-list">
                     <a class="nav-item" title="Solicitudes" href="#solicitudes">
-                        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4h16v16H4Z M7 12l3 3 7-7"/></svg>
+                        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 4h16v16H4Z M7 12l3 3 7-7"/></svg>
                         <span class="nav-label">Solicitudes</span>
                     </a>
                     <a class="nav-item" title="Libros" href="#inventario">
@@ -124,6 +128,14 @@
                     <a class="nav-item" title="Reportes" href="#reportes">
                         <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M4 3v18h17M9 16v-4M14 16V6M19 16V9"/></svg>
                         <span class="nav-label">Reportes</span>
+                    </a>
+                    <a class="nav-item" title="Libros" href="#auditoria-libros">
+                        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
+                        <span class="nav-label">Libros</span>
+                    </a>
+                    <a class="nav-item" title="Usuarios" href="#auditoria-usuarios">
+                        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 5"/></svg>
+                        <span class="nav-label">Usuarios</span>
                     </a>
                 </div>
             </div>
@@ -187,6 +199,21 @@
                         </div>
                         <p role="alert" hidden></p>
                         <button class="btn btn-accent">Ingresar</button>
+                        <div class="acceso-demo" role="group" aria-labelledby="titulo-demo" hidden>
+                            <strong id="titulo-demo">Acceso rápido · Demo</strong>
+                            <button type="button" class="btn btn-secondary" data-cuenta="jorge">
+                                Jorge <small>Administrador</small>
+                            </button>
+                            <button type="button" class="btn btn-secondary" data-cuenta="marta">
+                                Marta <small>Bibliotecaria</small>
+                            </button>
+                            <button type="button" class="btn btn-secondary" data-cuenta="lucia">
+                                Lucía <small>Auditora</small>
+                            </button>
+                            <button type="button" class="btn btn-secondary" data-cuenta="1000000003">
+                                Valentina <small>Lectora</small>
+                            </button>
+                        </div>
                     </div>
                 </form>
                 <div id="resumen" hidden>
@@ -203,10 +230,13 @@
     </section>
     <div id="consultas" hidden>
         <section class="landing-shell best-sellers-band" id="catalogo"></section>
+        <section class="landing-shell best-sellers-band" id="libros"></section>
         <section class="landing-shell best-sellers-band" id="mios"><div id="pendientes"></div><div id="historial"></div></section>
         <section class="landing-shell best-sellers-band" id="solicitudes"></section>
         <section class="landing-shell best-sellers-band" id="inventario"></section>
         <section class="landing-shell best-sellers-band" id="cuentas"></section>
+        <section class="landing-shell best-sellers-band" id="auditoria-libros"></section>
+        <section class="landing-shell best-sellers-band" id="auditoria-usuarios"></section>
         <section class="landing-shell best-sellers-band" id="reportes"><div id="top-libros"></div><div id="lectores-que-mas-leen"></div><div id="morosos"></div><div id="avisos-mora"></div></section>
         <section class="landing-shell best-sellers-band" id="lectores"></section>
         <section class="landing-shell best-sellers-band" id="prestamos"></section>

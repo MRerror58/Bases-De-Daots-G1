@@ -102,7 +102,7 @@ peticion 'Devolución con id inválido'                 400 POST /prestamos/abc/
 peticion 'La lectora no puede recibir devoluciones'   403 POST /prestamos/9/devolucion "$VALENTINA"
 peticion 'Historial de Valentina (sesión)'            200 GET /mis-prestamos "$VALENTINA"
 peticion 'Historial de Camila (sesión)'               200 GET /mis-prestamos "$CAMILA"
-peticion 'Historial propio de la bibliotecaria'         200 GET /mis-prestamos "$MARTA"
+peticion 'La bibliotecaria no tiene préstamos propios' 403 GET /mis-prestamos "$MARTA"
 
 echo '================================ Cuentas'
 peticion 'Listar bibliotecarios'                      200 GET '/cuentas?rol=bibliotecario' "$JORGE"
@@ -141,6 +141,16 @@ peticion 'Historial de Camila (bibliotecaria)'        200 GET /lectores/10000000
 
 echo '================================ Reportes'
 peticion 'Lista de reportes'                          200 GET /reportes "$LUCIA"
+peticion 'Libros de auditoría por página'             200 GET '/tablas/auditoria-libros?pagina=2&limite=6' "$LUCIA"
+peticion 'Usuarios y fichas de auditoría'             200 GET '/tablas/auditoria-usuarios?limite=20' "$LUCIA"
+if grep -Eiq '"(contrasena|contrasena_hash|password)"[[:space:]]*:' "$CUERPO"; then
+  echo 'MAL La respuesta incluye credenciales'
+  MAL=$((MAL + 1))
+fi
+peticion 'Mínimo de seis filas'                       400 GET '/tablas/auditoria-libros?limite=5' "$LUCIA"
+peticion 'Máximo de veinte filas'                     400 GET '/tablas/auditoria-usuarios?limite=21' "$LUCIA"
+peticion 'La auditora no gestiona cuentas'            403 GET /tablas/cuentas "$LUCIA"
+peticion 'El lector no accede al directorio'          403 GET /tablas/auditoria-usuarios "$VALENTINA"
 peticion 'Libros más prestados'                       200 GET /reportes/top-libros "$LUCIA"
 peticion 'Lectores que más leen'                      200 GET /reportes/lectores-que-mas-leen "$LUCIA"
 peticion 'Morosos'                                    200 GET /reportes/morosos "$LUCIA"

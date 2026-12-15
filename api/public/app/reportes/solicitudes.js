@@ -1,66 +1,68 @@
-import { fecha } from '../layout/tabla.js';
+import { fecha, tabla } from '../layout/tabla.js';
 import { formulario } from '../layout/formulario.js';
 
-export function lista(id, titulo, columnas, filas, acciones = () => []) {
-    const destino = document.getElementById(id);
-    destino.replaceChildren();
-    const encabezado = document.createElement('h2');
-    encabezado.textContent = titulo;
-    destino.append(encabezado);
-    if (!filas.length) {
-        destino.insertAdjacentHTML('beforeend', '<p class="state-box">Sin registros</p>');
-        return;
-    }
-    const contenedor = document.createElement('div');
-    contenedor.className = 'table-wrapper';
-    const tabla = document.createElement('table');
-    tabla.className = 'data-table';
-    const cabecera = tabla.createTHead().insertRow();
-    const cuerpo = tabla.createTBody();
-    const etiquetas = Object.values(columnas);
-    if (filas.some(item => acciones(item).length)) etiquetas.push('Acciones');
-    for (const etiqueta of etiquetas) {
-        const th = document.createElement('th');
-        th.textContent = etiqueta;
-        cabecera.append(th);
-    }
-    for (const item of filas) {
-        const fila = cuerpo.insertRow();
-        for (const clave of Object.keys(columnas)) {
+function lista(id, titulo, columnas, acciones) {
+    return tabla({
+        id, titulo, acciones,
+        columnas: [...Object.values(columnas), ...(acciones ? ['Acciones'] : [])],
+        fila: item => Object.keys(columnas).map(clave => {
             const valor = item[clave];
-            fila.insertCell().textContent = clave.startsWith('fecha_') ? fecha(valor) : valor;
-        }
-        if (cabecera.cells.length > fila.cells.length) {
-            const celda = fila.insertCell();
-            for (const [texto, ejecutar] of acciones(item)) {
-                const boton = document.createElement('button');
-                boton.className = 'btn btn-sm btn-secondary';
-                boton.textContent = texto;
-                boton.onclick = ejecutar;
-                celda.append(boton);
-            }
-        }
-    }
-    contenedor.append(tabla);
-    destino.append(contenedor);
+            return `<td>${clave.startsWith('fecha_') ? fecha(valor) : escapeHTML(valor)}</td>`;
+        }).join(''),
+    });
 }
 
-export function solicitudes(datos, enviar, personal) {
+export function reportes() {
+    const persona = { documento: 'Documento', nombres: 'Nombres', apellidos: 'Apellidos' };
+    const tablas = [
+        lista('top-libros', 'Libros más prestados', {
+            isbn: 'ISBN', titulo: 'Título', autores: 'Autores', prestamos: 'Préstamos',
+        }),
+        lista('lectores-que-mas-leen', 'Lectores que más leen', { ...persona, devueltos: 'Devueltos' }),
+        lista('morosos', 'Lectores en mora', persona),
+        lista('avisos-mora', 'Avisos de mora', {
+            id_prestamo: 'Préstamo', lector: 'Lector', correo: 'Correo', telefono: 'Teléfono',
+            titulo: 'Libro', fecha_vencimiento: 'Vencimiento', dias_mora: 'Días de mora',
+        }),
+    ];
+    return () => Promise.all(tablas.map(cargar => cargar()));
+}
+
+function aprobar(enviar, { id_solicitud, titulo, documento, isbn, lector }) {
+    const pregunta = lector ? `¿Prestar «${titulo}» a ${lector}?` : `¿Registrar «${titulo}» como préstamo a tu nombre?`;
+    return ['Aprobar', () => formulario(pregunta, '',
+        () => enviar('/prestamos', 'POST', { id_solicitud, documento, isbn }), 'Registrar préstamo')];
+}
+
+export function gestionarSolicitudes(enviar) {
+    return tabla({
+        id: 'solicitudes', titulo: 'Solicitudes pendientes',
+        columnas: ['Fecha', 'Libro', 'Lector', 'Acciones'],
+        buscar: 'Buscar por libro, ISBN, lector o documento',
+        fila: s => `<td>${fecha(s.solicitada)}</td>
+            <td><strong>${escapeHTML(s.titulo)}</strong><small>ISBN ${escapeHTML(s.isbn)}</small></td>
+            <td>${escapeHTML(s.lector)}<small>${escapeHTML(s.documento)}</small></td>`,
+        acciones: s => [
+            aprobar(enviar, s),
+            ['Rechazar', () => formulario(`¿Rechazar la solicitud de ${s.lector} para «${s.titulo}»?`, '',
+                () => enviar('/solicitudes/' + s.id_solicitud, 'DELETE'), 'Rechazar')],
+        ],
+    });
+}
+
+export function solicitudes(enviar, datos) {
     const cancelar = s => formulario('¿Cancelar la solicitud de «' + s.titulo + '»?', '',
         () => enviar('/mis-solicitudes/' + s.id_solicitud, 'DELETE'), 'Cancelar solicitud');
-    lista('pendientes', 'Mis solicitudes pendientes', { titulo: 'Libro', isbn: 'ISBN' },
-        datos.pendientes, s => [['Cancelar', () => cancelar(s)]]);
-    lista('historial', 'Mis préstamos', {
+    const pendientes = lista('pendientes', 'Mis solicitudes pendientes', { titulo: 'Libro', isbn: 'ISBN' }, s => {
+        const acciones = [['Cancelar', () => cancelar(s)]];
+        if (datos.personal && datos.ficha) {
+            acciones.unshift(aprobar(enviar, { ...s, documento: datos.ficha.documento }));
+        }
+        return acciones;
+    });
+    const historial = lista('historial', 'Mis préstamos', {
         titulo: 'Libro', fecha_prestamo: 'Préstamo', fecha_vencimiento: 'Vencimiento',
         fecha_devolucion: 'Devolución', estado: 'Estado',
-    }, datos.mios);
-    if (personal) {
-        lista('solicitudes', 'Solicitudes pendientes', { lector: 'Lector', documento: 'Documento', titulo: 'Libro' },
-            datos.solicitudes, s => [
-                ['Aprobar', () => formulario(`¿Prestar «${s.titulo}» a ${s.lector}?`, '',
-                    () => enviar('/prestamos', 'POST', s), 'Registrar préstamo')],
-                ['Rechazar', () => formulario(`¿Rechazar la solicitud de ${s.lector} para «${s.titulo}»?`, '',
-                    () => enviar('/solicitudes/' + s.id_solicitud, 'DELETE'), 'Rechazar')],
-            ]);
-    }
+    });
+    return () => Promise.all([pendientes(), historial()]);
 }

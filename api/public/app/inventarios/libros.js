@@ -6,12 +6,10 @@ const libros = {
     columnas: ['Título', 'Autores', 'Categoría', 'Año', 'Disponibles', 'Detalle'],
     buscar: 'Buscar por título, autor, categoría o ISBN',
     opciones: ['Todos los libros', 'Con ejemplares libres', 'Sin disponibilidad'],
-    coincide: (libro, indice) => indice === 0 || (indice === 1 ? libro.disponibles > 0 : libro.disponibles === 0),
-    texto: libro => [libro.titulo, libro.autores, libro.categoria, libro.isbn].join(' '),
     fila: libro => `<td><strong>${escapeHTML(libro.titulo)}</strong><small>ISBN ${escapeHTML(libro.isbn)}</small></td>
         <td>${escapeHTML(libro.autores)}</td><td>${escapeHTML(libro.categoria)}</td>
         <td>${libro.anio_publicacion ?? '—'}</td>
-        <td><span class="status-pill status-${libro.disponibles ? 'ok' : 'warning'}">${libro.disponibles} de ${libro.ejemplares}</span></td>`,
+        <td><span class="status-pill status-${libro.activo === false ? 'danger' : libro.disponibles ? 'ok' : 'warning'}">${libro.activo === false ? 'Inactivo' : libro.disponibles + ' de ' + libro.ejemplares}</span></td>`,
     detalle: libro => ({
         nombre: libro.titulo,
         contenido: ficha({
@@ -19,10 +17,22 @@ const libros = {
             Editorial: libro.editorial, Publicación: libro.anio_publicacion,
             Ejemplares: libro.ejemplares, Disponibles: libro.disponibles,
             Prestados: libro.ejemplares - libro.disponibles,
-        }) + historial(libro.prestamos, libro.prestamos[0]?.lector != null),
+            Estado: libro.activo === false ? 'Inactivo' : 'Activo',
+        }),
     }),
 };
 
 export function tablaLibros(id, acciones, crear) {
-    return tabla({ ...libros, id, acciones, crear });
+    const auditor = id === 'auditoria-libros';
+    const consulta = auditor || id === 'libros';
+    return tabla({
+        ...libros, id, acciones, crear,
+        titulo: consulta ? 'Libros' : libros.titulo,
+        opciones: auditor ? [...libros.opciones, 'Inactivos'] : libros.opciones,
+        detalle(libro) {
+            const info = libros.detalle(libro);
+            if (!consulta) info.historial = historial(id === 'catalogo' ? 'propio' : 'libro', libro.isbn);
+            return info;
+        },
+    });
 }

@@ -10,7 +10,7 @@ import { requiere } from '../auth.js';
 
 export const rutasPrestamos = Router();
 
-const consulta = `
+export const consulta = `
   SELECT p.id_prestamo, l.documento, l.nombres || ' ' || l.apellidos AS lector,
          b.isbn, b.titulo, p.id_ejemplar, p.fecha_prestamo, p.fecha_vencimiento,
          p.fecha_devolucion, p.estado
@@ -130,6 +130,9 @@ rutasPrestamos.post('/prestamos', requiere('bibliotecario'), async (req, res) =>
   const prestamo = await enTransaccion(req.db, async cliente => {
     const { rows: [lector] } = await cliente.query(
       'SELECT id_usuario FROM lector WHERE documento = $1 FOR UPDATE', [documento]);
+    if (req.sesion.perfil === 'bibliotecario' && lector?.id_usuario === req.sesion.id_usuario) {
+      return { propioDenegado: true };
+    }
     await cliente.query('SELECT isbn FROM libro WHERE isbn = $1 FOR UPDATE', [isbn]);
     const solicitud = req.body.id_solicitud;
     const eliminadas = await cliente.query(
@@ -142,6 +145,7 @@ rutasPrestamos.post('/prestamos', requiere('bibliotecario'), async (req, res) =>
       [documento, isbn]);
     return rows[0];
   });
+  if (prestamo?.propioDenegado) return res.status(403).json({ error: 'No puedes registrar préstamos a tu nombre.' });
   if (!prestamo) return res.status(409).json({ error: 'La solicitud ya no está pendiente' });
   res.status(201).location(`/prestamos/${prestamo.id_prestamo}`).json(prestamo);
 });
@@ -194,7 +198,7 @@ rutasPrestamos.post('/prestamos/:id/devolucion', requiere('bibliotecario'), asyn
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  */
-rutasPrestamos.get('/mis-prestamos', requiere('lector', 'bibliotecario'), async (req, res) => {
+rutasPrestamos.get('/mis-prestamos', requiere('lector', 'administrador'), async (req, res) => {
   const { rows } = await req.db.query('SELECT * FROM mis_prestamos($1)', [req.sesion.id_usuario]);
   res.json(rows);
 });

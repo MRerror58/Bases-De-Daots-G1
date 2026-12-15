@@ -8,7 +8,7 @@ import { requiere } from '../auth.js';
 
 export const rutasLectores = Router();
 
-const columnas = `l.documento, l.nombres, l.apellidos, l.correo, l.telefono, l.direccion,
+export const columnas = `l.documento, l.nombres, l.apellidos, l.correo, l.telefono, l.direccion,
                   l.fecha_registro, l.activo,
                   en_mora(l.id_lector) AS en_mora,
                   prestamos_abiertos(l.id_lector) AS prestamos_abiertos`;

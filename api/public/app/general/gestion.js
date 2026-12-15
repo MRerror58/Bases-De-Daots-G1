@@ -1,5 +1,5 @@
 import { campo, formulario, selector } from '../layout/formulario.js';
-import { tabla } from '../layout/tabla.js';
+import { tabla, ficha, fecha } from '../layout/tabla.js';
 import { tablaLibros } from '../inventarios/libros.js';
 import { mostrarLectores } from './lectores.js';
 import { mostrarPrestamos } from '../reportes/prestamos.js';
@@ -8,7 +8,7 @@ const roles = ['lector', 'bibliotecario', 'administrador', 'auditor'];
 const cantidad = 'required min="1" max="50"';
 const documento = 'required pattern="[0-9]{6,15}" title="De 6 a 15 dígitos"';
 
-function camposLector(lector = {}) {
+export function camposLector(lector = {}) {
     return campo('documento', 'Documento', lector.documento, lector.documento ? 'readonly' : documento)
         + campo('nombres', 'Nombres', lector.nombres)
         + campo('apellidos', 'Apellidos', lector.apellidos)
@@ -17,7 +17,30 @@ function camposLector(lector = {}) {
         + campo('direccion', 'Dirección', lector.direccion, '');
 }
 
-export function gestion(enviar, datos) {
+export function usuariosAuditoria() {
+    return tabla({
+        id: 'auditoria-usuarios', titulo: 'Usuarios',
+        columnas: ['Usuario', 'Nombre completo', 'Perfil', 'Estado', 'Detalle'],
+        buscar: 'Buscar usuario, nombre, documento o correo', opciones: ['Todos los perfiles', ...roles],
+        fila: c => `<td><strong>${escapeHTML(c.nombre_usuario)}</strong></td>
+            <td>${c.id_lector ? escapeHTML(c.nombres + ' ' + c.apellidos) : 'Sin ficha de lector'}</td>
+            <td>${escapeHTML(c.rol)}</td><td>${c.activo ? 'Activo' : 'Inactivo'}</td>`,
+        detalle: c => ({
+            nombre: c.nombre_usuario,
+            contenido: ficha({
+                'ID de cuenta': c.id_usuario, Usuario: c.nombre_usuario, Perfil: c.rol,
+                Cuenta: c.activo ? 'Activa' : 'Inactiva', Creación: c.fecha_creacion.replace('T', ' ').slice(0, 19),
+            }) + (c.id_lector ? '<h4>Ficha de lector</h4>' + ficha({
+                'ID de lector': c.id_lector, Documento: c.documento, Nombres: c.nombres,
+                Apellidos: c.apellidos, Correo: c.correo, Teléfono: c.telefono,
+                Dirección: c.direccion, Registro: fecha(c.fecha_registro),
+                Ficha: c.lector_activo ? 'Activa' : 'Inactiva',
+            }) : '<p>Esta cuenta no tiene ficha de lector.</p>'),
+        }),
+    });
+}
+
+export function gestion(enviar, datos, solicitar) {
     function confirmar(titulo, ruta, metodo, cuerpo, accion) {
         formulario(titulo, '', () => enviar(ruta, metodo, cuerpo), accion);
     }
@@ -72,9 +95,15 @@ export function gestion(enviar, datos) {
         }
     }
 
-    function prestar() {
-        const lectores = datos.lectores.filter(l => l.activo).map(l => [l.documento, `${l.nombres} ${l.apellidos} · ${l.documento}`]);
-        const libros = datos.libros.filter(l => l.disponibles).map(l => [l.isbn, `${l.titulo} · ${l.isbn}`]);
+    async function prestar() {
+        let opciones;
+        try {
+            opciones = await solicitar('/opciones-prestamo');
+        } catch (error) {
+            return showToast(error.message, 'error');
+        }
+        const lectores = opciones.lectores.map(l => [l.documento, `${l.nombres} ${l.apellidos} · ${l.documento}`]);
+        const libros = opciones.libros.map(l => [l.isbn, `${l.titulo} · ${l.isbn}`]);
         formulario('Registrar préstamo', selector('documento', 'Lector', [['', 'Elige un lector'], ...lectores])
             + selector('isbn', 'Libro', [['', 'Elige un libro'], ...libros]),
             valores => enviar('/prestamos', 'POST', valores), 'Prestar');
@@ -102,8 +131,6 @@ export function gestion(enviar, datos) {
     const cuentas = tabla({
         id: 'cuentas', titulo: 'Usuarios', columnas: ['Usuario', 'Perfil', 'Estado', 'Acciones'],
         buscar: 'Buscar usuario', opciones: ['Todos los perfiles', ...roles],
-        coincide: (c, i) => !i || c.rol === roles[i - 1],
-        texto: c => c.nombre_usuario,
         fila: c => `<td>${escapeHTML(c.nombre_usuario)}</td><td>${c.rol}</td><td>${c.activo ? 'Activo' : 'Inactivo'}</td>`,
         crear: ['Crear usuario', () => cuenta()],
         acciones: c => {

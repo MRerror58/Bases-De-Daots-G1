@@ -1,3 +1,76 @@
+html, #detalle .modal {
+    scrollbar-gutter: stable;
+}
+
+.paginas-tabla {
+    position: relative;
+    overflow: clip;
+    overflow-anchor: none;
+    scroll-margin-top: 5rem;
+}
+
+.paginas-tabla[inert] > .table-wrapper {
+    width: 100%;
+    will-change: transform, opacity;
+    transition: none;
+}
+
+.paginas-tabla > .pagina-saliente {
+    position: absolute;
+    inset: 0 0 auto;
+}
+
+.paginas-tabla .table-wrapper:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: -2px;
+}
+
+.paginas-tabla + .pagination,
+.tamano-pagina {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+    overflow-anchor: none;
+}
+
+.tamano-pagina {
+    margin-top: .75rem;
+    color: var(--ink-muted);
+    font-size: .85rem;
+}
+
+.tamano-pagina .page-btn,
+.tamano-pagina select {
+    min-width: 32px;
+    min-height: 32px;
+    padding: .2rem .4rem;
+    font: inherit;
+    color: inherit;
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-sm);
+}
+
+.page-btn:disabled {
+    opacity: .55;
+    cursor: default;
+}
+
+.page-btn:focus-visible, .tamano-pagina select:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+@media (max-width: 540px) {
+    .paginas-tabla + .pagination .pagination-pages {
+        order: -1;
+        flex-basis: 100%;
+        justify-content: center;
+    }
+}
+
 section[id] {
     scroll-margin-top: 5rem;
 }
@@ -10,6 +83,30 @@ section[id] {
 #acceso [role="alert"] {
     color: var(--danger);
     margin: 0;
+}
+
+.acceso-demo:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem;
+    border-top: 1px solid var(--border-subtle);
+    padding-top: 1rem;
+}
+
+#titulo-demo {
+    grid-column: 1 / -1;
+    font-size: .9rem;
+}
+
+.acceso-demo .btn {
+    flex-direction: column;
+    gap: .2rem;
+    padding: .65rem .25rem;
+}
+
+.acceso-demo small {
+    color: var(--ink-muted);
+    font-weight: 500;
 }
 
 #consultas section + section {

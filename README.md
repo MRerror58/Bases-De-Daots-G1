@@ -65,6 +65,7 @@ permiso sobre ese objeto, y es a propósito.
 | vista `catalogo` | `SELECT` | `SELECT` | | | |
 | vistas `libro_disponibilidad`, `libro_detalle`, `prestamo_estado` | | `SELECT` | | | |
 | vistas `top_libros`, `lectores_que_mas_leen`, `morosos`, `avisos_mora` | | | | `SELECT` | |
+| vistas `auditoria_libros`, `auditoria_usuarios` | | | | `SELECT` | |
 | `registrar_prestamo`, `registrar_devolucion` (`SECURITY DEFINER`) | | `EXECUTE` | | | |
 | `en_mora`, `prestamos_abiertos` | | `EXECUTE` | | | |
 | `mis_prestamos`, `pedir_libro`, `mis_solicitudes`, `cancelar_solicitud` | `EXECUTE` | `EXECUTE` | | | |
@@ -99,12 +100,13 @@ Decisiones:
   además de los que aparecen en su columna. En **Usuarios** puede crear cuentas,
   editar nombres de usuario, roles y contraseñas, desactivar y reactivar cuentas.
   **Eliminar** desactiva la cuenta para conservar el historial.
-- **Solicitudes.** En **Pedir libros**, el personal sin ficha debe pulsar
-  **Crear mi ficha de lector** una vez. Cualquier lector activo que cumpla las
-  reglas puede pedir un título y cancelar su solicitud en **Mis préstamos**.
-  La solicitud queda pendiente sin reservar un ejemplar. En **Solicitudes**,
-  un bibliotecario o administrador puede rechazarla o registrar el préstamo
-  con las validaciones habituales.
+- **Solicitudes.** Los lectores y administradores pueden pedir libros y cancelar
+  solicitudes en **Mis préstamos**. El administrador puede crear su ficha con la
+  primera solicitud y aprobar sus propios préstamos bajo las reglas de los lectores.
+  La solicitud queda pendiente sin reservar un ejemplar.
+- **Bibliotecario.** En **Libros** consulta el catálogo y en **Inventario** lo
+  administra. Puede gestionar solicitudes y préstamos de otras personas.
+  La aplicación impide solicitar o registrar préstamos a su propio nombre.
 
 ### Contraseñas de desarrollo
 
@@ -127,6 +129,7 @@ docker compose exec postgres psql -U curso -d curso -f /scripts/programacion.sql
 docker compose exec postgres psql -U curso -d curso -f /scripts/vistas-api.sql
 docker compose exec postgres psql -U curso -d curso -f /scripts/roles.sql
 docker compose exec postgres psql -U curso -d curso -f /docker-entrypoint-initdb.d/06_solicitudes.sql
+docker compose exec postgres psql -U curso -d curso -f /docker-entrypoint-initdb.d/07_auditoria.sql
 docker compose exec postgres psql -U curso -d curso -f /scripts/pruebas-permisos.sql
 ```
 
@@ -135,7 +138,9 @@ el rol ya existe, no se borra: le quita los permisos que tenga en esa base y
 se los vuelve a dar. Si se vuelve a correr `programacion.sql` o
 `vistas-api.sql`, hay que correr también `roles.sql`, porque
 `CREATE OR REPLACE` le quita el `SECURITY DEFINER` a los procedimientos.
-Después de cada ejecución de `roles.sql`, vuelve a aplicar `06_solicitudes.sql`.
+Después de cada ejecución de `roles.sql`, vuelve a aplicar `06_solicitudes.sql`
+y `07_auditoria.sql` en ese orden. En una base que ya tiene las solicitudes,
+basta con ejecutar `07_auditoria.sql` para incorporar las vistas de auditoría.
 
 La batería de pruebas
 ([`postgres/scripts/pruebas-permisos.sql`](postgres/scripts/pruebas-permisos.sql))
@@ -176,6 +181,7 @@ docker compose exec postgres psql -U curso -d curso -f /scripts/programacion.sql
 docker compose exec postgres psql -U curso -d curso -f /scripts/vistas-api.sql
 docker compose exec postgres psql -U curso -d curso -f /scripts/roles.sql
 docker compose exec postgres psql -U curso -d curso -f /docker-entrypoint-initdb.d/06_solicitudes.sql
+docker compose exec postgres psql -U curso -d curso -f /docker-entrypoint-initdb.d/07_auditoria.sql
 docker compose exec postgres psql -U curso -d curso -f /scripts/datos-api.sql
 
 # 2. El código: copiar el CONTENIDO de api/ en node/proyecto/
@@ -236,16 +242,24 @@ Todas las contraseñas se guardan como hash bcrypt.
 | `GET` | `/prestamos/{id}` | bibliotecario | `SELECT` en `prestamo_estado` |
 | `POST` | `/prestamos` | bibliotecario | `CALL registrar_prestamo(documento, isbn, bibliotecario de la sesión)` |
 | `POST` | `/prestamos/{id}/devolucion` | bibliotecario | `CALL registrar_devolucion(id, bibliotecario de la sesión)` |
-| `GET` | `/mis-prestamos` | lector, bibliotecario, administrador | Historial propio |
-| `GET`, `POST` | `/mis-solicitudes` | lector, bibliotecario, administrador | Listar o pedir por ISBN |
-| `DELETE` | `/mis-solicitudes/{id}` | lector, bibliotecario, administrador | Cancelar una solicitud propia |
-| `GET` | `/mi-ficha` | bibliotecario, administrador | Documento asociado |
+| `GET` | `/mis-prestamos` | lector, administrador | Historial propio |
+| `GET`, `POST` | `/mis-solicitudes` | lector, administrador | Listar o pedir por ISBN |
+| `DELETE` | `/mis-solicitudes/{id}` | lector, administrador | Cancelar una solicitud propia |
+| `GET` | `/mi-ficha` | administrador | Documento asociado |
 | `GET`, `DELETE` | `/solicitudes`, `/solicitudes/{id}` | bibliotecario, administrador | Listar pendientes o rechazar una |
 | `GET` | `/reportes` | auditor | — (lista de reportes) |
+| `GET` | `/tablas/auditoria-libros` | auditor | Libros activos e inactivos y disponibilidad |
+| `GET` | `/tablas/auditoria-usuarios` | auditor | Cuentas y fichas asociadas sin contraseñas ni hashes |
 | `GET` | `/reportes/{nombre}` | auditor | `SELECT` en `top_libros`, `lectores_que_mas_leen`, `morosos` o `avisos_mora` (lista blanca) |
 | `GET` | `/cuentas?rol=` | administrador | `SELECT` en `usuario`, sin el hash |
 | `POST` | `/cuentas` | administrador | `bcrypt.hash` + `INSERT` en `usuario` (cualquier perfil) |
 | `PATCH` | `/cuentas/{id}` | administrador | Cambiar nombre de usuario, rol, estado o contraseña |
+
+La interfaz consulta `GET /tablas/{sección}` con `pagina` (desde 1),
+`limite` (6 a 20, por defecto 6), `q` y `filtro` (índice desde 0).
+La respuesta incluye `total`, `pagina` y `filas`. Por ejemplo,
+`/tablas/auditoria-usuarios?pagina=2&limite=10` devuelve las cuentas 11 a 20.
+Las cuentas sin ficha de lector conservan sus datos de acceso y perfil en la lista.
 
 Errores: `400` datos mal formados o que violan un `CHECK`/`NOT NULL`; `401` sin
 sesión o login fallido; `403` perfil sin permiso (en la API o en la base);
