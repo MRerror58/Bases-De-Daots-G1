@@ -1,4 +1,4 @@
-# Entorno Docker del curso — PostgreSQL + pgAdmin + Node.js
+# Sistema de gestión de biblioteca
 
 **Grupo 1 · Proyecto Biblioteca**
 
@@ -10,11 +10,144 @@
 
 Entregas: [`entregas/S16/`](entregas/S16/) (Hito 2), [`entregas/S19/`](entregas/S19/) y [`entregas/S20/`](entregas/S20/) (Hito 3).
 
-Un único `docker-compose.yml` para **todas las prácticas del semestre y el
-proyecto final**. No se clona ni se copia por práctica: se levanta una vez y
-se reutiliza, cambiando solo el contenido de tres carpetas. Pensado para que
-enseñar/aprender sea fácil, no para producción (credenciales de ejemplo,
-todo en `localhost`, sin TLS).
+## Ejecución desde cero
+
+La aplicación permite consultar el catálogo, solicitar libros y registrar préstamos y devoluciones. La interfaz y la API REST se sirven juntas desde Node.js. PostgreSQL conserva el historial de cada ejemplar.
+
+Sigue los pasos 1 a 6 una sola vez en una copia nueva. Si la instalación ya tiene datos, ve al [paso 7](#7-volver-a-abrir-el-proyecto). Para la sustentación, consulta la [presentación final](presentacion_final.pptx).
+
+### 1. Preparar el entorno
+
+Instala Git y Docker Desktop con contenedores Linux, o Docker Engine con el complemento Docker Compose v2. Abre Docker y espera a que termine de iniciar. La primera instalación requiere acceso a Internet para descargar las imágenes y las dependencias. Docker incluye Node.js y PostgreSQL. No necesitas XAMPP.
+
+En PowerShell, macOS o Linux, ejecuta lo siguiente si aún no tienes el repositorio. Si ya lo tienes, abre una terminal en la carpeta que contiene `docker-compose.yml`.
+
+```bash
+git -c core.autocrlf=input clone https://github.com/MRerror58/Bases-De-Daots-G1.git
+cd Bases-De-Daots-G1
+docker compose version
+docker info
+```
+
+Ejecuta todos los comandos siguientes desde esa misma carpeta. Comprueba que `docker info` muestra la sección del servidor. Usa los valores predeterminados de Compose, sin crear `.env`. Si algún puerto está ocupado, consulta [Problemas frecuentes](#problemas-frecuentes) antes de continuar.
+
+### 2. Iniciar PostgreSQL y pgAdmin
+
+```bash
+docker compose up -d postgres pgadmin
+docker compose ps
+docker compose logs --tail=40 postgres
+```
+
+Espera a que `postgres` aparezca como `healthy` y termine la inicialización. En una base vacía, Docker ejecuta una sola vez los archivos de [postgres/init](postgres/init/) en orden. Crean el esquema, las reglas, las vistas y los permisos. **La carga de libros y lectores es un paso aparte.**
+
+Consulta el estado inicial con este comando de solo lectura.
+
+```bash
+docker compose exec postgres psql -h 127.0.0.1 -U curso -d curso -c "SELECT (SELECT count(*) FROM biblioteca.libro) AS libros, (SELECT count(*) FROM biblioteca.usuario) AS cuentas, (SELECT count(*) FROM biblioteca.prestamo) AS prestamos, to_regclass('biblioteca.auditoria_usuarios') AS vista;"
+```
+
+Si PostgreSQL pide contraseña, escribe `curso`. En una instalación nueva deben aparecer tres ceros y la vista `biblioteca.auditoria_usuarios`. Si faltan tablas o la vista, consulta la sección de problemas frecuentes. Si ya hay registros, revisa qué cargas se hicieron antes de continuar.
+
+### 3. Importar los datos semilla
+
+Ejecuta **un comando a la vez**, en este orden. Si aparece `ERROR` o hay filas rechazadas en una carga limpia, detente y revisa el mensaje. Al usar sesiones separadas de `psql`, cada script selecciona su propio CSV.
+
+**3.1. Libros y ejemplares.** El script lee `libros_semilla.csv`, registra sus autores y categorías y crea cada copia física. Espera 32 filas cargadas y 0 rechazadas.
+
+```bash
+docker compose exec postgres psql -v ON_ERROR_STOP=1 -U curso -d curso -f /scripts/carga-libros.sql
+```
+
+**3.2. Lectores y cuentas.** El script lee `lectores_semilla.csv`. Espera 20 filas cargadas y 0 rechazadas.
+
+```bash
+docker compose exec postgres psql -v ON_ERROR_STOP=1 -U curso -d curso -f /scripts/carga-lectores.sql
+```
+
+**3.3. Personal y préstamos de ejemplo.** Ejecuta este comando únicamente para preparar la demostración inicial.
+
+> **Atención.** `datos-api.sql` vacía el historial de préstamos, restablece las cuentas del personal y reactiva lectores. No lo ejecutes sobre una base que tenga información que quieras conservar.
+
+```bash
+docker compose exec postgres psql -v ON_ERROR_STOP=1 -U curso -d curso -f /scripts/datos-api.sql
+```
+
+Los archivos de [postgres/scripts/datos](postgres/scripts/datos/) con sufijo `_con_errores` y el archivo `libros_propio.csv` pertenecen a las prácticas de validación. Omítelos para reproducir los datos de la presentación.
+
+### 4. Comprobar la carga
+
+```bash
+docker compose exec postgres psql -U curso -d curso -c "SELECT (SELECT count(*) FROM biblioteca.libro) AS libros, (SELECT count(*) FROM biblioteca.ejemplar) AS ejemplares, (SELECT count(*) FROM biblioteca.lector) AS lectores, (SELECT count(*) FROM biblioteca.usuario) AS cuentas, (SELECT count(*) FROM biblioteca.prestamo) AS prestamos;"
+```
+
+En una base recién cargada, antes de usar la aplicación, el resultado esperado es el siguiente.
+
+| Libros | Ejemplares | Lectores | Cuentas | Préstamos |
+|---:|---:|---:|---:|---:|
+| 32 | 94 | 20 | 23 | 15 |
+
+Las 23 cuentas corresponden a 20 lectores y 3 miembros del personal. Para consultar los rechazos de importación, ejecuta `SELECT archivo, linea, motivo FROM biblioteca.rechazo_carga;` en pgAdmin.
+
+### 5. Preparar la aplicación e iniciar Node.js
+
+El código fuente está en `api/`. Docker ejecuta el contenido de `node/proyecto/`. Copia los archivos y las carpetas indicados **sin crear otra carpeta api dentro de proyecto**. Si guardas allí otra práctica, respáldala primero. Elige un solo bloque según tu terminal.
+
+**Windows con PowerShell**
+
+```powershell
+Copy-Item -Path api/package.json,api/package-lock.json,api/src,api/public -Destination node/proyecto/ -Recurse -Force
+$ruta = (Resolve-Path node/docker-entrypoint.sh).Path
+[IO.File]::WriteAllText($ruta, [IO.File]::ReadAllText($ruta).Replace("`r`n", "`n"), [Text.UTF8Encoding]::new($false))
+```
+
+**Linux o macOS con Bash**
+
+```bash
+cp -R api/package.json api/package-lock.json api/src api/public node/proyecto/
+```
+
+Ahora debes tener `node/proyecto/package.json`, `node/proyecto/src/app.js` y `node/proyecto/public/index.html`. El ajuste de PowerShell deja el script de arranque con saltos de línea compatibles con Linux.
+
+**En cualquier terminal**, inicia el servicio y observa su registro.
+
+```bash
+docker compose up -d node
+docker compose logs -f node
+```
+
+El contenedor instala las dependencias y arranca la API. Cuando aparezca `API en http://localhost:3000`, pulsa `Ctrl+C` para salir del registro. Los servicios seguirán activos.
+
+### 6. Abrir la biblioteca
+
+| Servicio | Dirección | Uso |
+|---|---|---|
+| Biblioteca | [localhost:3000](http://localhost:3000/) | Inicia sesión o elige un perfil en **Acceso rápido**. |
+| Documentación de la API | [localhost:3000/docs](http://localhost:3000/docs) | Consulta las operaciones REST. |
+| pgAdmin | [localhost:5050](http://localhost:5050/) | Abre **Curso - PostgreSQL** con la contraseña `curso`. |
+
+En pgAdmin despliega **Servers → Curso - PostgreSQL → Databases → curso → Schemas → biblioteca → Tables**. Haz clic derecho sobre `libro` y selecciona **View/Edit Data → All Rows**. Si necesitas registrar el servidor desde pgAdmin, usa el host `postgres` y el puerto `5432`. La base, el usuario y la contraseña son `curso`.
+
+Para demostrar un préstamo, entra como Mariana con `1000000001` en ambos campos. Solicita un libro disponible, cierra la sesión y entra como Marta. En **Solicitudes**, aprueba la petición. En **Préstamos**, registra la devolución. Valentina tiene un préstamo vencido en la carga inicial y sirve para mostrar la restricción por mora. Consulta las [cuentas de prueba](#cuentas-de-prueba).
+
+### 7. Volver a abrir el proyecto
+
+Para apagar la instalación, usa `docker compose stop`. Para volver a iniciarla, abre Docker y ejecuta desde la raíz del repositorio lo siguiente.
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+PostgreSQL conserva los datos en `postgres/data/pgdata/`. No repitas el paso 3. Si cambió el código de `api/`, repite la copia del paso 5 y ejecuta `docker compose restart node`.
+
+### Problemas frecuentes
+
+- **Puerto ocupado.** Revisa `docker ps`. Si otra aplicación utiliza un puerto, copia `.env.example` a `.env`, cambia únicamente `POSTGRES_PORT`, `PGADMIN_PORT` o `NODE_PORT` y vuelve a ejecutar Compose. Usa los puertos nuevos en el navegador. Desde pgAdmin el puerto interno sigue siendo `5432`.
+- **Nombre de contenedor en uso.** Compose usa `curso_postgres`, `curso_pgadmin` y `curso_node`. Identifica primero la instalación existente. Cambiar el puerto no corrige un conflicto de nombres. Conserva una copia de los datos antes de reemplazar cualquier contenedor.
+- **La web no abre.** Consulta `docker compose logs --tail=60 node`. Si falta `package.json` o aparece un error de formato del script de Linux, repite el paso 5 y ejecuta `docker compose restart node`.
+- **Faltan objetos en PostgreSQL.** Consulta `docker compose logs postgres`. Docker omite los scripts de inicio si la carpeta de datos ya contiene una base. Si solo faltan las vistas del auditor, aplica `07_auditoria.sql` según la [guía de actualización](#actualizar-una-base-existente). No ejecutes `01_esquema.sql` sobre una base con datos porque elimina el esquema anterior.
+- **Otra conexión de pgAdmin aparece vacía.** Esta guía usa el servicio `postgres` de Compose. Una instalación independiente como `biblioteca-muestra` contiene datos distintos. Confirma el servidor elegido antes de importar.
 
 ## Lógica en la base de datos (Hito 4)
 
@@ -24,9 +157,9 @@ copiado en `postgres/init/03_programacion.sql` para que una base nueva arranque 
 
 | Objeto | Tipo | Tabla y evento | Regla que implementa |
 |---|---|---|---|
-| `registrar_prestamo(documento, isbn, registrado_por)` | Procedimiento | Inserta en `prestamo` | El lector existe, está activo, no está en mora y tiene menos de 3 préstamos abiertos; quien registra es bibliotecario; el libro está activo y tiene un ejemplar libre. Vence a los 14 días |
+| `registrar_prestamo(documento, isbn, registrado_por)` | Procedimiento | Inserta en `prestamo` | El lector existe, está activo, no está en mora y tiene menos de 3 préstamos abiertos; quien registra es bibliotecario o administrador; el libro está activo y tiene un ejemplar libre. Vence a los 14 días |
 | `registrar_devolucion(id_prestamo, devuelto_por)` | Procedimiento | Actualiza `prestamo` | El préstamo está abierto; guarda la fecha y el bibliotecario que lo recibe |
-| `prestamo_validar_personal` | Trigger `BEFORE` | `prestamo`: `INSERT`, `UPDATE OF registrado_por, devuelto_por` | Solo una cuenta activa con rol `bibliotecario` registra préstamos y recibe devoluciones, también en un `INSERT`/`UPDATE` directo |
+| `prestamo_validar_personal` | Trigger `BEFORE` | `prestamo`: `INSERT`, `UPDATE OF registrado_por, devuelto_por` | Solo una cuenta activa con rol `bibliotecario` o `administrador` registra préstamos y recibe devoluciones, también en un `INSERT`/`UPDATE` directo |
 | `prestamo_un_libro_abierto` | Trigger `BEFORE` | `prestamo`: `INSERT`, `UPDATE OF id_lector, id_ejemplar, fecha_devolucion` | Un lector no tiene abiertas dos copias del mismo libro |
 | `en_mora`, `prestamos_abiertos`, `es_bibliotecario` | Funciones | — | La definición de cada regla, escrita una vez y usada por los procedimientos y triggers |
 | `prestamo_abierto_key` (Hito 3) | Índice único parcial | `prestamo (id_ejemplar)` abierto | Un ejemplar no está prestado dos veces a la vez |
@@ -52,8 +185,7 @@ nueva arranque con ellos.
 
 ### Matriz de permisos
 
-Esquema `biblioteca`. Una celda vacía quiere decir que el rol no tiene ningún
-permiso sobre ese objeto, y es a propósito.
+La matriz muestra los permisos directos en el esquema `biblioteca`. El administrador también hereda los del bibliotecario. La API restringe las solicitudes personales al lector y al administrador.
 
 | Objeto | `g1_lector` | `g1_bibliotecario` | `g1_administrador` | `g1_auditor` | `g1_autenticador` |
 |---|---|---|---|---|---|
@@ -121,7 +253,9 @@ entorno, con estos valores por defecto, y nunca se conecta como `curso`.
 | `g1_auditor` | `auditor_dev` |
 | `g1_autenticador` | `autenticador_dev` |
 
-### Correr y probar
+### Actualizar una base existente
+
+Solo para una instalación previa con el esquema normalizado. Haz un respaldo antes de cambiar rutinas o permisos. Si la base ya contiene las solicitudes y solo falta la auditoría, ejecuta únicamente la línea de `07_auditoria.sql`. La última línea ejecuta pruebas de permisos opcionales y produce errores intencionales.
 
 ```bash
 # Una base con el esquema anterior a S20 se migra primero con normalizacion.sql
@@ -148,7 +282,7 @@ corre en `BEGIN … ROLLBACK`. Tiene dos o más casos que deben pasar y dos o
 más que deben fallar para cada rol, y su salida está en
 [`docs-S25/salida-pruebas-permisos.txt`](docs-S25/salida-pruebas-permisos.txt).
 
-### Respaldo
+### Respaldo con Bash
 
 ```bash
 # Respaldo del esquema en formato propio (los *.dump no se suben: .gitignore)
@@ -171,45 +305,11 @@ La API está en [`api/`](api/) (Node.js, Express 5, `pg`). Cada perfil se
 conecta con su rol `g1_*`, y la GUI solo habla con la API. El detalle de la
 estructura y las decisiones de diseño está en [`api/README.md`](api/README.md).
 
-### Cómo levantarla
-
-```bash
-# 1. La base, en este orden (los archivos en postgres/scripts/). Una base nueva
-#    creada con postgres/init/ ya trae el esquema, la programación, las vistas
-#    y los roles: en ese caso basta con las cargas de S14 y datos-api.sql.
-docker compose exec postgres psql -U curso -d curso -f /scripts/programacion.sql
-docker compose exec postgres psql -U curso -d curso -f /scripts/vistas-api.sql
-docker compose exec postgres psql -U curso -d curso -f /scripts/roles.sql
-docker compose exec postgres psql -U curso -d curso -f /docker-entrypoint-initdb.d/06_solicitudes.sql
-docker compose exec postgres psql -U curso -d curso -f /docker-entrypoint-initdb.d/07_auditoria.sql
-docker compose exec postgres psql -U curso -d curso -f /scripts/datos-api.sql
-
-# 2. El código: copiar el CONTENIDO de api/ en node/proyecto/
-cp -R api/. node/proyecto/
-
-# 3. Arrancar el contenedor: hace npm install y npm run dev
-docker compose up -d node
-docker compose restart node
-docker compose logs -f node
-```
-
-Al arrancar, el log muestra los cinco roles (`autenticador → rol
-g1_autenticador`, …), ninguno superusuario, y termina en
-`API en http://localhost:3000 · documentación en http://localhost:3000/docs`.
-
-- **Documentación:** `http://localhost:3000/docs` (Scalar) y
-  `http://localhost:3000/openapi.json`. Cada ruta tiene su comentario
-  `@openapi`, con un cuerpo de ejemplo y sus respuestas de error.
-- **Pruebas:** [`api/pruebas.http`](api/pruebas.http) para VS Code (extensión
-  REST Client) y [`api/pruebas-api.sh`](api/pruebas-api.sh), la batería
-  completa con curl (`bash api/pruebas-api.sh`). Su salida, con 88 de 88
-  casos como se esperaba, está en
-  [`docs-S26/salida-pruebas-api.txt`](docs-S26/salida-pruebas-api.txt).
-  `datos-api.sql` deja la base lista para repetirla.
+Para instalar el proyecto sigue la [guía de ejecución](#ejecución-desde-cero). El código de la interfaz está en [api/public](api/public/). La colección de peticiones está en [api/pruebas.http](api/pruebas.http) y la evidencia de la entrega de S26 en [docs-S26](docs-S26/). Las pruebas que crean o modifican registros requieren una base de práctica separada.
 
 ### Cuentas de prueba
 
-Se crean con [`postgres/scripts/datos-api.sql`](postgres/scripts/datos-api.sql).
+La carga de lectores crea las cuentas de lector y [datos-api.sql](postgres/scripts/datos-api.sql) crea las de personal. Son credenciales exclusivas de la demostración local.
 Todas las contraseñas se guardan como hash bcrypt.
 
 | Usuario | Contraseña | Perfil |
@@ -217,6 +317,7 @@ Todas las contraseñas se guardan como hash bcrypt.
 | `marta` | `biblioteca2026` | bibliotecario |
 | `jorge` | `biblioteca2026` | administrador |
 | `lucia` | `biblioteca2026` | auditor |
+| `1000000001` (Mariana) | `1000000001` | lector al día |
 | `1000000003` (Valentina), `1000000005` (Camila), … | el mismo documento | lector (cuentas de la carga de S14) |
 
 ### Endpoints
@@ -267,138 +368,3 @@ sesión o login fallido; `403` perfil sin permiso (en la API o en la base);
 procedimiento o trigger del Hito 4, con su mensaje. La carga masiva por CSV
 no se expone en la API: sigue siendo el script SQL de S14
 (`carga-libros.sql`, `carga-lectores.sql`).
-
-## Qué trae
-
-| Servicio | Imagen | Para qué | Puerto en tu máquina |
-|---|---|---|---|
-| `postgres` | `postgres:16` | El motor relacional del curso | `localhost:5432` |
-| `pgadmin` | `dpage/pgadmin4` | Administración gráfica de Postgres | `localhost:5050` |
-| `node` | `node:20-alpine` | Corre el proyecto Node.js de la práctica/proyecto | `localhost:3000` |
-
-## Estructura (lo único que necesitas tocar)
-
-```
-entorno-docker/
-├── docker-compose.yml
-├── .env.example              # copiar a .env si quieres cambiar credenciales/puertos
-├── postgres/
-│   ├── init/                 # scripts que corren UNA vez (base vacía) — esquema + datos semilla
-│   ├── scripts/               # scripts sueltos para correr a mano cuando quieras
-│   └── data/                  # ahí vive la base de datos en tu disco (no tocar a mano)
-├── pgadmin/
-│   └── servers.json           # conexión a "postgres" precargada en pgAdmin
-│                               # (la config/sesión de pgAdmin vive en un volumen
-│                               #  Docker nombrado, no en una carpeta visible)
-└── node/
-    ├── docker-entrypoint.sh
-    └── proyecto/               # AQUÍ va el código de tu práctica o proyecto final
-```
-
-Cada subcarpeta tiene su propio `README.md` con el detalle.
-
-## Requisitos
-
-- Docker Desktop (Windows/Mac) o Docker Engine + Docker Compose Plugin (Linux).
-- Verifica con: `docker compose version`.
-
-## Primer arranque
-
-```bash
-cd entorno-docker
-docker compose up -d
-```
-
-Eso levanta los tres servicios. La primera vez, Postgres ejecuta los
-scripts de `postgres/init/` (si hay alguno) para crear el esquema inicial.
-
-- **PostgreSQL:** `localhost:5432`, usuario/clave `curso`, base `curso`.
-- **pgAdmin:** abre `http://localhost:5050` — el servidor "Curso -
-  PostgreSQL" ya está precargado, solo pide la contraseña de Postgres
-  (`curso`) la primera vez y luego la recuerda.
-- **Node:** si `node/proyecto/` tiene un `package.json`, tu app queda
-  disponible en `http://localhost:3000` (o el puerto que uses).
-
-Solo necesitas Postgres y pgAdmin encendidos (por ejemplo, en las semanas de
-SQL puro, sin API)? Levanta solo esos dos:
-
-```bash
-docker compose up -d postgres pgadmin
-```
-
-## Flujo de trabajo típico por práctica
-
-**Prácticas de SQL/modelado (solo Postgres + pgAdmin):**
-
-1. Reemplaza los archivos de `postgres/init/` por el `.sql` de la práctica
-   (esquema + datos semilla).
-2. Si ya habías usado el entorno antes, borra los datos para que el init
-   vuelva a correr: `docker compose down && rm -rf postgres/data/*`.
-3. `docker compose up -d postgres pgadmin` y trabaja desde pgAdmin, o por
-   línea de comandos: `docker compose exec postgres psql -U curso -d curso`.
-
-**Prácticas de API REST / proyecto final (Postgres + Node):**
-
-1. Coloca el proyecto Node.js en `node/proyecto/` (ver su README).
-2. `docker compose up -d`.
-3. Edita el código con tu editor normal en tu máquina — el contenedor ve los
-   cambios al instante; si usas `nodemon` en el script `dev`, la app se
-   reinicia sola.
-
-## Comandos que vas a usar seguido
-
-```bash
-docker compose up -d              # levantar todo en segundo plano
-docker compose ps                 # ver qué está corriendo
-docker compose logs -f node       # ver logs en vivo de un servicio (postgres | pgadmin | node)
-docker compose exec node sh       # abrir una terminal dentro del contenedor de Node
-docker compose exec postgres psql -U curso -d curso   # abrir psql
-docker compose restart node       # reiniciar Node (p. ej. después de crear package.json)
-docker compose down               # apagar todo (los datos NO se borran)
-```
-
-## Cómo empezar de cero (borrar todo y volver a construir)
-
-```bash
-docker compose down
-rm -rf postgres/data/*
-docker compose up -d
-```
-
-Eso reinicia Postgres desde cero. La configuración de pgAdmin (conexiones
-guardadas) vive aparte, en un volumen de Docker — si también quieres
-reiniciarla: `docker compose down -v` (esto sí borra ese volumen, además de
-parar los contenedores; los datos de Postgres en `postgres/data/` no se
-tocan porque son una carpeta del host, no un volumen).
-
-En Linux, si `rm -rf postgres/data/*` da "Permission denied": Postgres deja
-su carpeta de datos con permisos restringidos (dueño el usuario interno del
-contenedor), es normal. Bórrala desde dentro de Docker en vez de a mano:
-
-```bash
-docker compose run --rm postgres sh -c "rm -rf /var/lib/postgresql/data/*"
-```
-
-## Preguntas frecuentes
-
-**¿Pierdo mis datos si apago el computador?**
-No. `postgres/data/` es una carpeta normal en tu disco (bind mount), no algo
-interno de Docker — sobrevive a `docker compose down`, reinicios y
-apagones. Solo se pierde si la borras a propósito (ver arriba). La
-configuración de pgAdmin vive en un volumen de Docker aparte y también
-persiste igual, salvo que corras `docker compose down -v`.
-
-**¿Puedo usar el mismo entorno para el proyecto final?**
-Sí, es justo la idea: mismas tres carpetas, mismo `docker-compose.yml`.
-Cambia el contenido de `postgres/init/` y `node/proyecto/` por los del
-proyecto y sigue igual.
-
-**¿Cómo cambio el puerto porque ya tengo algo corriendo en 5432/5050/3000?**
-Copia `.env.example` a `.env` y cambia `POSTGRES_PORT`, `PGADMIN_PORT` o
-`NODE_PORT`. No hace falta tocar `docker-compose.yml`.
-
-**¿Cómo conecto mi código Node a Postgres?**
-Desde dentro del contenedor, el host de la base es `postgres` (nombre del
-servicio), no `localhost`. Con la librería `pg`, `new Pool()` sin
-argumentos ya funciona: toma host/usuario/clave/base de las variables de
-entorno que el `docker-compose.yml` le pasa al contenedor `node`.
